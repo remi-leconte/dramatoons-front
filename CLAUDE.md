@@ -35,13 +35,13 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 - `src/router/index.ts` : routes et leurs `meta` (`requiresAuth`, `guestOnly`, `roles`). Toute page s'ouvre en haut, même avec Précédent, sauf un lien vers une section (`#retrait`).
 - `src/types/` : `Webtoon`, `WebtoonTitle`, `Progress` (= WebtoonUser), `User`, `HydraCollection`.
 - `src/composables/dashboard/` :
-  - `useWebtoonSearch` : onglet, filtres et tri, mémorisés dans `localStorage` ; « Modification » de la bibliothèque envoie `sortBy=user_updated`, « Dernier ajout » du catalogue `added`. La liste n'est pas retriée après une modification de suivi ;
+  - `useWebtoonSearch` : onglet, filtres et tri, mémorisés dans `localStorage` (`dramatoons_search_prefs`). Le premier tri garde la clé `added` dans les deux onglets : « Modification » de la bibliothèque envoie `sortBy=user_updated`, « Dernier ajout » du catalogue `added`. La liste n'est pas retriée après une modification de suivi ;
   - `useWebtoonProgress` : `saveProgress()` (aussi utilisée par `WebtoonModal`) : `POST` si le suivi n'existe pas, sinon `PATCH`, et `DELETE` s'il devient vide (`isEmptyProgress()`), car l'API refuse un suivi vide.
 - `src/components/` :
   - `dashboard/` : `DashboardHeader` (menu admin), `DashboardFilterBar`, `WebtoonCard`, `WebtoonModal` (création, modification, suppression, titres, couverture, suivi). Ce que la fenêtre propose de modifier dépend du champ `canEdit` renvoyé par l'API, jamais recalculé ici. `WebtoonCard` et `WebtoonModal` ont un mode `demo` et une couverture `cover` d'exemple, pour la page d'accueil ;
   - `modal/` : formulaire de suivi, envoi de couverture (JPEG ≤ 1 Mo, contrôlé avant l'envoi) ;
   - `HeaderSearch.vue` : recherche du bandeau (`mode=search`) ;
-  - `landing/` : la page d'accueil d'un visiteur (`LandingView`). Elle n'appelle jamais l'API : un visiteur ne voit aucun webtoon, ceux de la page sont inventés (`demo.ts`, une bibliothèque par page via `provide`/`inject`). `LandingCartes` : aperçu fait des vrais `WebtoonCard` et `WebtoonModal` en mode `demo`, sans rien enregistrer ; `LandingSites` : extraits de sites surlignés selon ce suivi d'exemple ; `LandingRuban` et `ruban.ts` : le ruban marque-page, qui longe les éléments marqués `data-fil` (`d` à droite, `g` à gauche) ; `faq.ts`.
+  - `landing/` : la page d'accueil d'un visiteur (`LandingView`). Elle n'appelle jamais l'API : un visiteur ne voit aucun webtoon, ceux de la page sont inventés (`demo.ts`, une bibliothèque par page via `provide`/`inject` ; couvertures SVG dessinées dans `src/assets/landing/`). `LandingCartes` : aperçu fait des vrais `WebtoonCard` et `WebtoonModal` en mode `demo`, sans rien enregistrer ; `LandingSites` : extraits de sites surlignés selon ce suivi d'exemple ; `LandingRuban` et `ruban.ts` : le ruban marque-page, qui part du mot marqué `data-fil-depart` et longe les éléments marqués `data-fil` (`d` à droite, `g` à gauche) ; `faq.ts`.
 - Polices : Inter pour tout le site, Caveat pour quelques phrases de l'accueil, auto-hébergées (`@fontsource`).
 
 ## Routes
@@ -51,7 +51,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 | `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|verified\|modifiedLogin\|resetPassword` affiche un message |
 | `/verify`, `/profile` | Validation de l'email ; profil (connexion requise) |
 | `/admin/users[/:id]` | `ROLE_ADMIN` |
-| `/admin/webtoons[/:id]` | `ROLE_MODO` ou `ROLE_ADMIN` |
+| `/admin/webtoons[/:id]` | `ROLE_MODO` ou `ROLE_ADMIN` (le lien vers la fiche d'un lecteur n'est affiché qu'à l'admin) |
 | `/privacy`, `/mentions-legales`, `/install-tutorial` | Pages statiques, liées depuis le pied de page (et la FAQ de l'accueil pour `#retrait`) |
 
 ## Conventions d'appel à l'API
@@ -62,7 +62,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 - Une couverture s'affiche via `coverUrl()`, qui ajoute `?t=<updated>` contre le cache. Un webtoon sans couverture a `image` à `null` ou absent (l'API omet les champs `null`, sauf dans `/webtoon_users`) : chaque endroit affiche alors son visuel de remplacement, sans requête, et aussi si l'image ne se charge pas (`@error`).
 
 ## Tests
-Vitest, dans un faux navigateur (`jsdom`).
+Vitest (`vitest.config.ts` reprend la configuration de Vite, donc l'alias `@/`), dans un faux navigateur (`jsdom`).
 - Un fichier `*.spec.ts` dans un dossier `__tests__/` à côté du code testé. Seuls ces dossiers sont lus par `tsconfig.vitest.json` et les règles Vitest d'ESLint ; `tsconfig.app.json` les exclut. Descriptions (`describe`, `it`) en français.
 - Les tests ne contactent jamais l'API : `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
 - Un store Pinia s'utilise après `setActivePinia(createPinia())` dans `beforeEach` ; `window.confirm` se remplace par `vi.stubGlobal('confirm', …)`.
