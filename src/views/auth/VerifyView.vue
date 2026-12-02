@@ -4,7 +4,7 @@
       <h2>Vérification de votre compte</h2>
 
       <div v-if="loading" class="status-container">
-        <p class="loading-text">Validation du jeton en cours, veuillez patienter...</p>
+        <p class="loading-text">Validation du lien en cours, veuillez patienter...</p>
       </div>
 
       <div v-else-if="successMessage" class="status-container">
@@ -28,11 +28,12 @@
 </template>
 
 <script setup lang="ts">
-import type { VerifyPayload } from '@/types'
 import { ref, onMounted } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRouter, useRoute } from 'vue-router'
 import api from '../../services/api'
+
+const PARAMETRES_DU_LIEN = ['expires', 'id', 'signature', 'token']
 
 const router = useRouter()
 const route = useRoute()
@@ -42,18 +43,23 @@ const errorMessage = ref('')
 const successMessage = ref('')
 
 onMounted(async () => {
-  const queryToken = route.query.token
-  const token = Array.isArray(queryToken) ? queryToken[0] : queryToken
+  // L'API a signé ces paramètres : ils lui sont renvoyés tels quels, dans l'URL
+  const params: Record<string, string> = {}
+  for (const nom of PARAMETRES_DU_LIEN) {
+    const valeur = route.query[nom]
+    if (typeof valeur === 'string' && valeur !== '') {
+      params[nom] = valeur
+    }
+  }
 
-  if (!token) {
-    errorMessage.value = 'Le jeton de vérification est manquant.'
+  if (Object.keys(params).length !== PARAMETRES_DU_LIEN.length) {
+    errorMessage.value = 'Le lien de vérification est incomplet.'
     loading.value = false
     return
   }
 
   try {
-    const payload: VerifyPayload = { token }
-    await api.post<{ message?: string }>('/users/verify', payload)
+    await api.post('/users/verify', null, { params })
 
     router.push({ path: '/login', query: { status: 'verified' } })
   } catch (error) {

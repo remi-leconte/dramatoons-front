@@ -66,7 +66,3 @@ export interface ResetPasswordPayload {
   token: string
   password: string
 }
-
-export interface VerifyPayload {
-  token: string
-}
