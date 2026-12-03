@@ -17,8 +17,14 @@
       <div v-else-if="errorMessage" class="status-container">
         <p class="alert-error">{{ errorMessage }}</p>
         <div class="auth-footer">
-          <p>Vous pouvez redemander un lien de vérification depuis votre profil.</p>
-          <router-link to="/profile">Aller à mon profil</router-link>
+          <template v-if="authStore.isAuthenticated">
+            <p>Vous pouvez redemander un lien de vérification depuis votre profil.</p>
+            <router-link to="/profile">Aller à mon profil</router-link>
+          </template>
+          <template v-else>
+            <p>Connectez-vous, puis redemandez un lien de vérification depuis votre profil.</p>
+            <router-link to="/login">Se connecter</router-link>
+          </template>
         </div>
       </div>
     </div>

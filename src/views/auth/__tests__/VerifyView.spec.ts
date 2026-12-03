@@ -79,15 +79,32 @@ describe("VerifyView (lien de vérification de l'email)", () => {
   )
 
   it.each([400, 404])(
-    "signale un lien refusé par l'API (%i) et propose d'en redemander un depuis le profil",
+    "signale à un utilisateur connecté un lien refusé par l'API (%i) et l'envoie redemander un lien depuis son profil",
     async (statut) => {
       vi.mocked(api.post).mockRejectedValue(refusParLApi(statut))
+      useAuthStore().token = 'jeton'
 
       const vue = await ouvrir(LIEN)
 
       expect(vue.text()).toContain('Ce lien de vérification a expiré ou n’est plus valable.')
       expect(vue.html()).toContain('to="/profile"')
       expect(router.push).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([400, 404])(
+    "signale à un visiteur un lien refusé par l'API (%i) et l'invite à se connecter pour en redemander un",
+    async (statut) => {
+      vi.mocked(api.post).mockRejectedValue(refusParLApi(statut))
+
+      const vue = await ouvrir(LIEN)
+
+      expect(vue.text()).toContain('Ce lien de vérification a expiré ou n’est plus valable.')
+      expect(vue.text()).toContain(
+        'Connectez-vous, puis redemandez un lien de vérification depuis votre profil.',
+      )
+      expect(vue.html()).toContain('to="/login"')
+      expect(vue.html()).not.toContain('to="/profile"')
     },
   )
 
