@@ -4,23 +4,27 @@
       <h2>Vérification de votre compte</h2>
 
       <div v-if="loading" class="status-container">
-        <p class="loading-text">Validation du jeton en cours, veuillez patienter...</p>
+        <p class="loading-text">Validation du lien en cours, veuillez patienter...</p>
       </div>
 
       <div v-else-if="successMessage" class="status-container">
         <p class="alert-success">{{ successMessage }}</p>
         <div class="auth-footer">
-          <router-link to="/login" class="btn-primary-link"
-            >Aller à la page de connexion</router-link
-          >
+          <router-link to="/profile" class="btn-primary-link">Aller à mon profil</router-link>
         </div>
       </div>
 
       <div v-else-if="errorMessage" class="status-container">
         <p class="alert-error">{{ errorMessage }}</p>
         <div class="auth-footer">
-          <p>Le lien a expiré ou est invalide.</p>
-          <router-link to="/register">Créer un nouveau compte</router-link>
+          <template v-if="authStore.isAuthenticated">
+            <p>Vous pouvez redemander un lien de vérification depuis votre profil.</p>
+            <router-link to="/profile">Aller à mon profil</router-link>
+          </template>
+          <template v-else>
+            <p>Connectez-vous, puis redemandez un lien de vérification depuis votre profil.</p>
+            <router-link to="/login">Se connecter</router-link>
+          </template>
         </div>
       </div>
     </div>
@@ -28,37 +32,53 @@
 </template>
 
 <script setup lang="ts">
-import type { VerifyPayload } from '@/types'
 import { ref, onMounted } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRouter, useRoute } from 'vue-router'
 import api from '../../services/api'
+import { useAuthStore } from '@/stores/auth'
+
+const PARAMETRES_DU_LIEN = ['expires', 'id', 'signature', 'token']
 
 const router = useRouter()
 const route = useRoute()
+const authStore = useAuthStore()
 
 const loading = ref(true)
 const errorMessage = ref('')
 const successMessage = ref('')
 
 onMounted(async () => {
-  const queryToken = route.query.token
-  const token = Array.isArray(queryToken) ? queryToken[0] : queryToken
+  // L'API a signé tous les paramètres du lien : ils lui sont renvoyés tels quels, dans l'URL
+  const params: Record<string, string> = {}
+  for (const [nom, valeur] of Object.entries(route.query)) {
+    if (typeof valeur === 'string') {
+      params[nom] = valeur
+    }
+  }
 
-  if (!token) {
-    errorMessage.value = 'Le jeton de vérification est manquant.'
+  if (PARAMETRES_DU_LIEN.some((nom) => !params[nom])) {
+    errorMessage.value = 'Le lien de vérification est incomplet.'
     loading.value = false
     return
   }
 
   try {
-    const payload: VerifyPayload = { token }
-    await api.post<{ message?: string }>('/users/verify', payload)
+    await api.post('/users/verify', null, { params })
 
-    router.push({ path: '/login', query: { status: 'verified' } })
+    // La page de connexion est réservée aux visiteurs : un utilisateur connecté (après un changement d'email) reste ici
+    // Limite acceptée : la réponse ne dit rien du compte, donc un utilisateur connecté qui ouvre le lien d'un autre compte
+    // lit tout de même « Votre adresse email est vérifiée. » et est renvoyé vers son propre profil
+    if (authStore.isAuthenticated) {
+      successMessage.value = 'Votre adresse email est vérifiée.'
+    } else {
+      router.push({ path: '/login', query: { status: 'verified' } })
+    }
   } catch (error) {
-    if (isAxiosError(error) && error.response) {
-      errorMessage.value = 'Une erreur est survenue.'
+    if (isAxiosError(error) && [400, 404].includes(error.response?.status ?? 0)) {
+      errorMessage.value = 'Ce lien de vérification a expiré ou n’est plus valable.'
+    } else if (isAxiosError(error) && error.response) {
+      errorMessage.value = 'Une erreur est survenue, réessayez plus tard.'
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
     }
