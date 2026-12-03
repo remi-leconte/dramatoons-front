@@ -67,6 +67,8 @@ onMounted(async () => {
     await api.post('/users/verify', null, { params })
 
     // La page de connexion est réservée aux visiteurs : un utilisateur connecté (après un changement d'email) reste ici
+    // Limite acceptée : la réponse ne dit rien du compte, donc un utilisateur connecté qui ouvre le lien d'un autre compte
+    // lit tout de même « Votre adresse email est vérifiée. » et est renvoyé vers son propre profil
     if (authStore.isAuthenticated) {
       successMessage.value = 'Votre adresse email est vérifiée.'
     } else {
