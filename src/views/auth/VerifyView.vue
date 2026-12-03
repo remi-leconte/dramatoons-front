@@ -19,8 +19,8 @@
       <div v-else-if="errorMessage" class="status-container">
         <p class="alert-error">{{ errorMessage }}</p>
         <div class="auth-footer">
-          <p>Le lien a expiré ou est invalide.</p>
-          <router-link to="/register">Créer un nouveau compte</router-link>
+          <p>Vous pouvez redemander un lien de vérification depuis votre profil.</p>
+          <router-link to="/profile">Aller à mon profil</router-link>
         </div>
       </div>
     </div>
@@ -64,7 +64,7 @@ onMounted(async () => {
     router.push({ path: '/login', query: { status: 'verified' } })
   } catch (error) {
     if (isAxiosError(error) && error.response) {
-      errorMessage.value = 'Une erreur est survenue.'
+      errorMessage.value = 'Ce lien de vérification a expiré ou n’est plus valable.'
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
     }

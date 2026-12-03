@@ -47,14 +47,30 @@ describe("VerifyView (lien de vérification de l'email)", () => {
     },
   )
 
-  it("affiche une erreur si l'API refuse le lien", async () => {
-    vi.mocked(api.post).mockRejectedValue(
-      Object.assign(new Error('404'), { isAxiosError: true, response: { status: 404 } }),
-    )
+  it.each([400, 404])(
+    "signale un lien refusé par l'API (%i) et propose d'en redemander un depuis le profil",
+    async (statut) => {
+      vi.mocked(api.post).mockRejectedValue(
+        Object.assign(new Error(String(statut)), {
+          isAxiosError: true,
+          response: { status: statut },
+        }),
+      )
+
+      const vue = await ouvrir(LIEN)
+
+      expect(vue.text()).toContain('Ce lien de vérification a expiré ou n’est plus valable.')
+      expect(vue.html()).toContain('to="/profile"')
+      expect(router.push).not.toHaveBeenCalled()
+    },
+  )
+
+  it("distingue une API injoignable d'un lien refusé", async () => {
+    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
 
     const vue = await ouvrir(LIEN)
 
-    expect(vue.text()).toContain('Le lien a expiré ou est invalide.')
-    expect(router.push).not.toHaveBeenCalled()
+    expect(vue.text()).toContain('Impossible de joindre le serveur.')
+    expect(vue.text()).not.toContain('Ce lien de vérification a expiré')
   })
 })
