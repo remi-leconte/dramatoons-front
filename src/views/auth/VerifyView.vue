@@ -10,9 +10,7 @@
       <div v-else-if="successMessage" class="status-container">
         <p class="alert-success">{{ successMessage }}</p>
         <div class="auth-footer">
-          <router-link to="/login" class="btn-primary-link"
-            >Aller à la page de connexion</router-link
-          >
+          <router-link to="/profile" class="btn-primary-link">Aller à mon profil</router-link>
         </div>
       </div>
 
@@ -32,27 +30,28 @@ import { ref, onMounted } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRouter, useRoute } from 'vue-router'
 import api from '../../services/api'
+import { useAuthStore } from '@/stores/auth'
 
 const PARAMETRES_DU_LIEN = ['expires', 'id', 'signature', 'token']
 
 const router = useRouter()
 const route = useRoute()
+const authStore = useAuthStore()
 
 const loading = ref(true)
 const errorMessage = ref('')
 const successMessage = ref('')
 
 onMounted(async () => {
-  // L'API a signé ces paramètres : ils lui sont renvoyés tels quels, dans l'URL
+  // L'API a signé tous les paramètres du lien : ils lui sont renvoyés tels quels, dans l'URL
   const params: Record<string, string> = {}
-  for (const nom of PARAMETRES_DU_LIEN) {
-    const valeur = route.query[nom]
-    if (typeof valeur === 'string' && valeur !== '') {
+  for (const [nom, valeur] of Object.entries(route.query)) {
+    if (typeof valeur === 'string') {
       params[nom] = valeur
     }
   }
 
-  if (Object.keys(params).length !== PARAMETRES_DU_LIEN.length) {
+  if (PARAMETRES_DU_LIEN.some((nom) => !params[nom])) {
     errorMessage.value = 'Le lien de vérification est incomplet.'
     loading.value = false
     return
@@ -61,10 +60,17 @@ onMounted(async () => {
   try {
     await api.post('/users/verify', null, { params })
 
-    router.push({ path: '/login', query: { status: 'verified' } })
+    // La page de connexion est réservée aux visiteurs : un utilisateur connecté (après un changement d'email) reste ici
+    if (authStore.isAuthenticated) {
+      successMessage.value = 'Votre adresse email est vérifiée.'
+    } else {
+      router.push({ path: '/login', query: { status: 'verified' } })
+    }
   } catch (error) {
-    if (isAxiosError(error) && error.response) {
+    if (isAxiosError(error) && [400, 404].includes(error.response?.status ?? 0)) {
       errorMessage.value = 'Ce lien de vérification a expiré ou n’est plus valable.'
+    } else if (isAxiosError(error) && error.response) {
+      errorMessage.value = 'Une erreur est survenue, réessayez plus tard.'
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
     }

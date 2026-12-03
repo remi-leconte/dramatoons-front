@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import VerifyView from '@/views/auth/VerifyView.vue'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
@@ -20,18 +22,47 @@ async function ouvrir(query: Record<string, unknown>) {
   return vue
 }
 
+function refusParLApi(statut: number) {
+  return Object.assign(new Error(String(statut)), {
+    isAxiosError: true,
+    response: { status: statut },
+  })
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
+  localStorage.clear()
+  setActivePinia(createPinia())
 })
 
 describe("VerifyView (lien de vérification de l'email)", () => {
-  it("renvoie à l'API tous les paramètres signés du lien, tels quels, puis mène à la connexion", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: {} })
+  it("renvoie à l'API tous les paramètres du lien, tels quels, y compris un paramètre signé de plus", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
 
-    await ouvrir({ ...LIEN, autre: 'ignoré' })
+    await ouvrir({ ...LIEN, _expiration: '1796259600' })
 
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/verify', null, { params: LIEN })
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/verify', null, {
+      params: { ...LIEN, _expiration: '1796259600' },
+    })
+  })
+
+  it('mène un visiteur à la connexion une fois son email vérifié', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+
+    await ouvrir(LIEN)
+
     expect(router.push).toHaveBeenCalledWith({ path: '/login', query: { status: 'verified' } })
+  })
+
+  it('confirme la vérification sur la page à un utilisateur connecté, au lieu de le mener à la connexion', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    useAuthStore().token = 'jeton'
+
+    const vue = await ouvrir(LIEN)
+
+    expect(router.push).not.toHaveBeenCalled()
+    expect(vue.text()).toContain('Votre adresse email est vérifiée.')
+    expect(vue.html()).toContain('to="/profile"')
   })
 
   it.each(Object.keys(LIEN))(
@@ -50,18 +81,25 @@ describe("VerifyView (lien de vérification de l'email)", () => {
   it.each([400, 404])(
     "signale un lien refusé par l'API (%i) et propose d'en redemander un depuis le profil",
     async (statut) => {
-      vi.mocked(api.post).mockRejectedValue(
-        Object.assign(new Error(String(statut)), {
-          isAxiosError: true,
-          response: { status: statut },
-        }),
-      )
+      vi.mocked(api.post).mockRejectedValue(refusParLApi(statut))
 
       const vue = await ouvrir(LIEN)
 
       expect(vue.text()).toContain('Ce lien de vérification a expiré ou n’est plus valable.')
       expect(vue.html()).toContain('to="/profile"')
       expect(router.push).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([429, 500, 503])(
+    "invite à réessayer, sans déclarer le lien mort, si l'API répond une autre erreur (%i)",
+    async (statut) => {
+      vi.mocked(api.post).mockRejectedValue(refusParLApi(statut))
+
+      const vue = await ouvrir(LIEN)
+
+      expect(vue.text()).toContain('Une erreur est survenue, réessayez plus tard.')
+      expect(vue.text()).not.toContain('Ce lien de vérification a expiré')
     },
   )
 
