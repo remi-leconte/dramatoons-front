@@ -179,7 +179,7 @@ const handleUpdateProfile = async () => {
     }
 
     if (form.value.newPassword) {
-      payload.password = form.value.newPassword
+      payload.plainPassword = form.value.newPassword
     }
 
     const loginChanged = authStore.login !== form.value.login

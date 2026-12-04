@@ -97,7 +97,7 @@ const handleRegister = async () => {
   try {
     const payload: RegisterPayload = {
       email: form.value.email,
-      password: form.value.password,
+      plainPassword: form.value.password,
       login: form.value.username,
     }
 
