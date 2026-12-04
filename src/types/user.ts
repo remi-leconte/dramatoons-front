@@ -38,7 +38,7 @@ export const createDefaultUser = (): User => ({
 export interface UserUpdatePayload {
   login?: string
   email?: string
-  password?: string
+  plainPassword?: string
 }
 
 export interface LoginPayload {
@@ -54,7 +54,7 @@ export interface LoginResponse {
 
 export interface RegisterPayload {
   email: string
-  password: string
+  plainPassword: string
   login: string
 }
 
