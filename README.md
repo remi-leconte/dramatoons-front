@@ -49,7 +49,7 @@ Le site répond alors sur http://localhost:5173, et se met à jour à chaque mod
 
 - **Tests** : Vitest, sur la logique des suivis de lecture, le rechargement après une mise à jour et l'administration des webtoons. Ils ne contactent jamais l'API : les règles de droits et de visibilité sont testées dans l'API.
 - **Vérifications** : contrôle des types (vue-tsc), oxlint et ESLint sans aucun avertissement toléré, formatage Prettier.
-- **Intégration continue** (GitHub Actions) : vérifications, tests et construction de l'image de production sur chaque pull request. Une relecture par IA relit en plus chaque pull request vers une release, en priorité sur la sécurité et les règles métier ; la moindre remarque la bloque.
+- **Intégration continue** (GitHub Actions) : vérifications, tests et construction de l'image de production sur chaque pull request. Une relecture par IA relit en plus chaque pull request vers une release, en priorité sur la sécurité et les règles métier : toute remarque bloquante la bloque, et les remarques mineures pendant 2 tours seulement.
 
 ```sh
 docker compose exec front npm run ci   # vérifications
