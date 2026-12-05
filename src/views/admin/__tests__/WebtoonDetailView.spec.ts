@@ -44,9 +44,7 @@ async function ouvrir() {
 
 async function afficher(image?: string) {
   simulerApi(image)
-  const vue = mount(WebtoonDetailView, { global: { stubs: { RouterLink: true } } })
-  await flushPromises()
-  return vue.getComponent(WebtoonCoverUploader)
+  return (await ouvrir()).getComponent(WebtoonCoverUploader)
 }
 
 beforeEach(() => {
