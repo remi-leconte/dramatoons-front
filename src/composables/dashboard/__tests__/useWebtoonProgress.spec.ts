@@ -44,11 +44,12 @@ describe('saveProgress', () => {
 
     await saveProgress(5, suivi)
 
-    expect(api.post).toHaveBeenCalledWith(
-      '/webtoon_users',
-      { webtoon: '/webtoons/5', state: 'reading', rate: null, bookmark: 3 },
-      expect.anything(),
-    )
+    expect(api.post).toHaveBeenCalledWith('/webtoon_users', {
+      webtoon: '/webtoons/5',
+      state: 'reading',
+      rate: null,
+      bookmark: 3,
+    })
     expect(suivi).toMatchObject({ id: 42 })
   })
 

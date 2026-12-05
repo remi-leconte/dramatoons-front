@@ -130,16 +130,10 @@ const addSecondaryTitle = async () => {
   if (isEditMode.value && localWebtoon.value.id) {
     isSaving.value = true
     try {
-      const response = await api.post<WebtoonTitle>(
-        '/webtoon_titles',
-        {
-          title: titleVal,
-          webtoon: `/webtoons/${localWebtoon.value.id}`,
-        },
-        {
-          headers: { 'Content-Type': 'application/ld+json' },
-        },
-      )
+      const response = await api.post<WebtoonTitle>('/webtoon_titles', {
+        title: titleVal,
+        webtoon: `/webtoons/${localWebtoon.value.id}`,
+      })
       localWebtoon.value.secondaryTitles.push(response.data)
       newSecondaryTitle.value = ''
       isAddingSecondaryTitle.value = false
@@ -283,23 +277,15 @@ const performAutoSave = async () => {
         publish: localWebtoon.value.publish,
       }
 
-      const { data: createdWebtoon } = await api.post<Webtoon>('/webtoons', webtoonPayload, {
-        headers: { 'Content-Type': 'application/ld+json' },
-      })
+      const { data: createdWebtoon } = await api.post<Webtoon>('/webtoons', webtoonPayload)
 
       // Création des titres secondaires pré-remplis
       if (localWebtoon.value.secondaryTitles && localWebtoon.value.secondaryTitles.length > 0) {
         for (const sec of localWebtoon.value.secondaryTitles as WebtoonTitle[]) {
-          await api.post(
-            '/webtoon_titles',
-            {
-              title: sec.title,
-              webtoon: `/webtoons/${createdWebtoon.id}`,
-            },
-            {
-              headers: { 'Content-Type': 'application/ld+json' },
-            },
-          )
+          await api.post('/webtoon_titles', {
+            title: sec.title,
+            webtoon: `/webtoons/${createdWebtoon.id}`,
+          })
         }
       }
 
