@@ -155,7 +155,6 @@ describe('WebtoonModal (droits de modification du webtoon)', () => {
     expect(api.patch).toHaveBeenCalledWith(
       '/webtoons/1',
       expect.objectContaining({ title: { title: 'Solo' }, status: 'ongoing' }),
-      expect.anything(),
     )
   })
 
@@ -182,7 +181,7 @@ describe('WebtoonModal (droits de modification du webtoon)', () => {
       expect(interrupteur(vue, 'Publier au catalogue')).toBe(true)
 
       await enregistrerLeSuivi(vue)
-      expect(api.patch).toHaveBeenCalledWith('/webtoons/1', { publish: true }, expect.anything())
+      expect(api.patch).toHaveBeenCalledWith('/webtoons/1', { publish: true })
     },
   )
 })

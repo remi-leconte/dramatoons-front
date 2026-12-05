@@ -184,9 +184,7 @@ const handleUpdateProfile = async () => {
 
     const loginChanged = authStore.login !== form.value.login
 
-    const { data } = await api.patch<User>(`/users/${form.value.id}`, payload, {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-    })
+    const { data } = await api.patch<User>(`/users/${form.value.id}`, payload)
 
     form.value.verified = data.verified ?? false
     form.value.login = data.login

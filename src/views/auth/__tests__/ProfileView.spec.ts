@@ -41,11 +41,11 @@ describe('ProfileView (modification du profil)', () => {
     await vue.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.patch).toHaveBeenCalledExactlyOnceWith(
-      '/users/12',
-      { login: 'lecteur', email: 'lecteur@dramatoons.test', plainPassword: 'nouveau' },
-      { headers: { 'Content-Type': 'application/merge-patch+json' } },
-    )
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: 'lecteur@dramatoons.test',
+      plainPassword: 'nouveau',
+    })
   })
 
   it("n'envoie aucun mot de passe quand le champ reste vide", async () => {
@@ -54,10 +54,9 @@ describe('ProfileView (modification du profil)', () => {
     await vue.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.patch).toHaveBeenCalledExactlyOnceWith(
-      '/users/12',
-      { login: 'lecteur', email: 'lecteur@dramatoons.test' },
-      { headers: { 'Content-Type': 'application/merge-patch+json' } },
-    )
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: 'lecteur@dramatoons.test',
+    })
   })
 })

@@ -37,19 +37,13 @@ export async function saveProgress(
   }
 
   if (progress.id) {
-    await api.patch(`/webtoon_users/${progress.id}`, payload, {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-    })
+    await api.patch(`/webtoon_users/${progress.id}`, payload)
   } else {
     if (!webtoonId) throw new Error('Webtoon sans id : impossible de créer son suivi.')
-    const response = await api.post<Progress>(
-      '/webtoon_users',
-      {
-        webtoon: `/webtoons/${webtoonId}`,
-        ...payload,
-      },
-      { headers: { 'Content-Type': 'application/ld+json' } },
-    )
+    const response = await api.post<Progress>('/webtoon_users', {
+      webtoon: `/webtoons/${webtoonId}`,
+      ...payload,
+    })
     progress.id = response.data.id
   }
 }

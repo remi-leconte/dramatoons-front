@@ -39,7 +39,7 @@ const handleInput = () => {
           mode: 'search',
         },
       })
-      results.value = data['hydra:member'] ?? data.member ?? []
+      results.value = data.member
     } catch (error) {
       console.error('Erreur lors de la recherche dans le header :', error)
       results.value = []
