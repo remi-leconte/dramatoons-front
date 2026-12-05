@@ -17,11 +17,11 @@ vi.mock('vue-router', () => ({
 
 const alerte = vi.fn<(message: string) => void>()
 
-async function afficher() {
+async function afficher(suivis: unknown[] = []) {
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
     String(url).startsWith('/users/')
       ? { data: { id: 4, login: 'lecteur', email: 'ancien@dramatoons.test', roles: ['ROLE_USER'] } }
-      : { data: { member: [] } },
+      : { data: { member: suivis } },
   )
   vi.mocked(api.patch).mockResolvedValue({ data: {} })
   const vue = mount(UserDetailView, { global: { stubs: { RouterLink: true } } })
@@ -46,7 +46,6 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     expect(api.patch).toHaveBeenCalledWith(
       '/users/4',
       expect.objectContaining({ email: 'nouveau@dramatoons.test' }),
-      expect.anything(),
     )
     expect(api.post).not.toHaveBeenCalled()
     expect(alerte).toHaveBeenCalledWith(
@@ -89,5 +88,20 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
 
     expect(alerte).toHaveBeenLastCalledWith('Modifications enregistrées.')
     expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('affiche les suivis du lecteur reçus de l’API', async () => {
+    const vue = await afficher([
+      {
+        id: 30,
+        state: 'reading',
+        rate: 4,
+        bookmark: 12,
+        webtoon: { id: 1, title: { title: 'Solo' } },
+      },
+    ])
+
+    expect(vue.text()).toContain('Progression des Webtoons (1)')
+    expect(vue.text()).toContain('reading')
   })
 })

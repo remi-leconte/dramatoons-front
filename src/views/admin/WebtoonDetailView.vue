@@ -47,7 +47,7 @@ const fetchData = async () => {
     const progressRes = await api.get<HydraCollection<Progress>>(
       `/webtoon_users?webtoon=/webtoons/${webtoonId}`,
     )
-    readerProgressions.value = progressRes.data['hydra:member'] ?? progressRes.data.member ?? []
+    readerProgressions.value = progressRes.data.member
   } catch (error) {
     console.error('Erreur lors de la récupération du détail :', error)
   } finally {
@@ -72,9 +72,7 @@ const handleUpdate = async () => {
       publish: webtoon.value.publish,
     }
 
-    await api.patch(`/webtoons/${webtoonId}`, payload, {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-    })
+    await api.patch(`/webtoons/${webtoonId}`, payload)
 
     alert('Modifications enregistrées.')
     await fetchData()

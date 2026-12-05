@@ -52,14 +52,14 @@ describe('saveProgress', () => {
     expect(suivi).toMatchObject({ id: 42 })
   })
 
-  it('un suivi existant est modifié par PATCH en merge-patch', async () => {
+  it('un suivi existant est modifié par PATCH', async () => {
     await saveProgress(5, { id: 12, state: 'pause', rate: 4, bookmark: 8 })
 
-    expect(api.patch).toHaveBeenCalledWith(
-      '/webtoon_users/12',
-      { state: 'pause', rate: 4, bookmark: 8 },
-      { headers: { 'Content-Type': 'application/merge-patch+json' } },
-    )
+    expect(api.patch).toHaveBeenCalledWith('/webtoon_users/12', {
+      state: 'pause',
+      rate: 4,
+      bookmark: 8,
+    })
     expect(api.post).not.toHaveBeenCalled()
   })
 
@@ -68,11 +68,11 @@ describe('saveProgress', () => {
     const vide = '' as unknown as number
     await saveProgress(5, { id: 12, state: '', rate: 0, bookmark: vide })
 
-    expect(api.patch).toHaveBeenLastCalledWith(
-      '/webtoon_users/12',
-      { state: null, rate: 0, bookmark: null },
-      expect.anything(),
-    )
+    expect(api.patch).toHaveBeenLastCalledWith('/webtoon_users/12', {
+      state: null,
+      rate: 0,
+      bookmark: null,
+    })
   })
 
   it('un suivi existant devenu vide est supprimé, et perd son id', async () => {
@@ -136,11 +136,11 @@ describe('useWebtoonProgress', () => {
 
     const retirer = await useWebtoonProgress().changeStatus(w, 'pause')
 
-    expect(api.patch).toHaveBeenCalledWith(
-      '/webtoon_users/12',
-      { state: 'pause', rate: null, bookmark: 3 },
-      expect.anything(),
-    )
+    expect(api.patch).toHaveBeenCalledWith('/webtoon_users/12', {
+      state: 'pause',
+      rate: null,
+      bookmark: 3,
+    })
     expect(w.userProgress.state).toBe('pause')
     expect(retirer).toBe(false)
   })

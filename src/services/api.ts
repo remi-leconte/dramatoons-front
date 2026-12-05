@@ -10,6 +10,9 @@ const api = axios.create({
   baseURL: apiUrl,
   headers: {
     Accept: 'application/ld+json',
+    post: { 'Content-Type': 'application/ld+json' },
+    put: { 'Content-Type': 'application/ld+json' },
+    patch: { 'Content-Type': 'application/merge-patch+json' },
     ...stagingHeaders,
   },
 })
@@ -47,13 +50,6 @@ api.interceptors.request.use(
 
     if (authStore.token) {
       config.headers.Authorization = `Bearer ${authStore.token}`
-    }
-
-    if (
-      ['post', 'put'].includes(config.method?.toLowerCase() ?? '') &&
-      !config.headers['Content-Type']
-    ) {
-      config.headers['Content-Type'] = 'application/ld+json'
     }
 
     return config

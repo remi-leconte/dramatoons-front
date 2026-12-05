@@ -170,15 +170,9 @@ const saveSecondaryTitle = async (st: WebtoonTitle) => {
 
   isSaving.value = true
   try {
-    const response = await api.patch<WebtoonTitle>(
-      `/webtoon_titles/${st.id}`,
-      {
-        title: editingSecondaryText.value.trim(),
-      },
-      {
-        headers: { 'Content-Type': 'application/merge-patch+json' },
-      },
-    )
+    const response = await api.patch<WebtoonTitle>(`/webtoon_titles/${st.id}`, {
+      title: editingSecondaryText.value.trim(),
+    })
     st.title = response.data.title
     editingSecondaryId.value = null
     emit('saved', localWebtoon.value)
@@ -271,9 +265,7 @@ const performAutoSave = async () => {
             }
           : { publish: localWebtoon.value.publish }
 
-        await api.patch(`/webtoons/${localWebtoon.value.id}`, webtoonPayload, {
-          headers: { 'Content-Type': 'application/merge-patch+json' },
-        })
+        await api.patch(`/webtoons/${localWebtoon.value.id}`, webtoonPayload)
       }
 
       if (!progress.id && losesAccessWithoutProgress(localWebtoon.value)) {

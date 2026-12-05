@@ -25,6 +25,12 @@ function defiler(position: number) {
   Object.defineProperty(window, 'scrollY', { value: position, configurable: true })
 }
 
+// Adresses demandées pour la liste des webtoons, sans la lecture du profil
+function appelsWebtoons() {
+  const appels = vi.mocked(api.get).mock.calls
+  return appels.map(([url]) => String(url)).filter((url) => url.startsWith('/webtoons'))
+}
+
 async function afficher() {
   const auth = useAuthStore()
   auth.token = 'jeton'
@@ -84,5 +90,38 @@ describe('DashboardView (position de défilement derrière la fenêtre d’un we
     expect(document.body.classList.contains('modal-open')).toBe(false)
     expect(document.body.style.top).toBe('')
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+})
+
+describe('DashboardView (chargement des pages suivantes)', () => {
+  const PAGE_2 = '/webtoons?mode=bibliotheque&page=2'
+
+  it('demande la page suivante à l’adresse donnée par view.next, et ajoute ses webtoons', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: unknown) => {
+      if (url === PAGE_2) {
+        return {
+          data: { member: [{ id: 6, title: { title: 'Duo' }, status: 'ongoing', publish: true }] },
+        }
+      }
+      return {
+        data: {
+          member: [{ id: 5, title: { title: 'Solo' }, status: 'ongoing', publish: true }],
+          view: { next: PAGE_2 },
+        },
+      }
+    })
+
+    const vue = await afficher()
+
+    expect(appelsWebtoons()).toHaveLength(2)
+    expect(appelsWebtoons()[1]).toBe(PAGE_2)
+    expect(vue.findAllComponents(WebtoonCard)).toHaveLength(2)
+  })
+
+  it('ne demande rien de plus quand la réponse n’annonce pas de page suivante', async () => {
+    const vue = await afficher()
+
+    expect(appelsWebtoons()).toHaveLength(1)
+    expect(vue.findAllComponents(WebtoonCard)).toHaveLength(1)
   })
 })

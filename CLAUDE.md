@@ -27,7 +27,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 
 ## Organisation
 - `src/services/` :
-  - `api.ts` : instance axios unique ; ajoute le JWT, refait la requête après un refresh sur `401 Expired JWT Token` (un seul renouvellement à la fois), exporte `COVER_BASE_URL` ;
+  - `api.ts` : instance axios unique ; pose le `Content-Type` de chaque méthode (`application/ld+json` pour `POST` et `PUT`, `application/merge-patch+json` pour `PATCH`), ajoute le JWT, refait la requête après un refresh sur `401 Expired JWT Token` (un seul renouvellement à la fois), exporte `COVER_BASE_URL` ;
   - `cover.ts` : `coverUrl(image, updated)`, l'adresse d'une couverture, ou `null` sans couverture ;
   - `scrollLock.ts` : `lockScroll()`, `unlockScroll()`, pour figer la page derrière la fenêtre d'un webtoon ;
   - `reloadOnUpdate.ts` : recharge l'application quand un onglet resté ouvert réclame des fichiers d'une version retirée.
@@ -55,16 +55,15 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 | `/privacy`, `/mentions-legales`, `/install-tutorial` | Pages statiques, liées depuis le pied de page (et la FAQ de l'accueil pour `#retrait`) |
 
 ## Conventions d'appel à l'API
-- `PATCH` doit préciser `Content-Type: application/merge-patch+json` à chaque appel : l'intercepteur ne pose `application/ld+json` que sur `POST` et `PUT`.
 - Les relations s'envoient en IRI : `webtoon: '/webtoons/12'`.
-- Les collections sont en JSON-LD : lire `member` et `hydra:member`, `totalItems` et `hydra:totalItems`.
+- Les collections sont en JSON-LD, sans préfixe `hydra:` (défaut d'API Platform depuis la version 4) : `member`, `totalItems`, `view`.
 - `GET /webtoons` exige `mode`, sinon la réponse est vide ; son tri se demande par `sortBy` et `sortOrder` (pas `order[…]`). `GET /users` utilise `order[…]`.
 - Une couverture s'affiche via `coverUrl()`, qui ajoute `?t=<updated>` contre le cache. Un webtoon sans couverture a `image` à `null` ou absent (l'API omet les champs `null`, sauf dans `/webtoon_users`) : chaque endroit affiche alors son visuel de remplacement, sans requête, et aussi si l'image ne se charge pas (`@error`).
 
 ## Tests
 Vitest (`vitest.config.ts` reprend la configuration de Vite, donc l'alias `@/`), dans un faux navigateur (`jsdom`).
 - Un fichier `*.spec.ts` dans un dossier `__tests__/` à côté du code testé. Seuls ces dossiers sont lus par `tsconfig.vitest.json` et les règles Vitest d'ESLint ; `tsconfig.app.json` les exclut. Descriptions (`describe`, `it`) en français.
-- Les tests ne contactent jamais l'API : `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
+- Les tests ne contactent jamais l'API : hors de `services/__tests__/api.spec.ts`, qui passe un faux `adapter` à axios, `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
 - Un store Pinia s'utilise après `setActivePinia(createPinia())` dans `beforeEach` ; `window.confirm` se remplace par `vi.stubGlobal('confirm', …)`.
 
 ## Git
