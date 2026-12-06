@@ -27,7 +27,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 
 ## Organisation
 - `src/services/` :
-  - `api.ts` : instance axios unique ; pose le `Content-Type` de chaque méthode (`application/ld+json` pour `POST` et `PUT`, `application/merge-patch+json` pour `PATCH`), ajoute le JWT, refait la requête après un refresh sur `401 Expired JWT Token` (un seul renouvellement à la fois), exporte `COVER_BASE_URL` ;
+  - `api.ts` : instance axios unique ; pose le `Content-Type` de chaque méthode (`application/ld+json` pour `POST` et `PUT`, `application/merge-patch+json` pour `PATCH`), ajoute le JWT, refait la requête après un refresh sur `401 Expired JWT Token` (un seul renouvellement à la fois ; refusé : `logout()` et retour à `/`). Tout autre 401 appelle `logout()` sans renouvellement ni redirection : c'est ainsi qu'un appareil dont l'API a coupé la session (« Invalid JWT Token », après un nouveau mot de passe) ou dont le compte est désactivé est déconnecté. Exporte `COVER_BASE_URL` ;
   - `cover.ts` : `coverUrl(image, updated)`, l'adresse d'une couverture, ou `null` sans couverture ;
   - `scrollLock.ts` : `lockScroll()`, `unlockScroll()`, pour figer la page derrière la fenêtre d'un webtoon ;
   - `reloadOnUpdate.ts` : recharge l'application quand un onglet resté ouvert réclame des fichiers d'une version retirée.
