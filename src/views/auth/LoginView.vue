@@ -79,7 +79,12 @@ const form = ref<LoginForm>({
   password: '',
 })
 
-type AuthStatusQuery = 'registered' | 'verified' | 'modifiedLogin' | 'resetPassword'
+type AuthStatusQuery =
+  | 'registered'
+  | 'verified'
+  | 'modifiedLogin'
+  | 'modifiedPassword'
+  | 'resetPassword'
 
 watch(
   () => route?.query?.status as AuthStatusQuery | undefined,
@@ -92,6 +97,8 @@ watch(
         'Votre adresse e-mail a été validée avec succès ! Vous pouvez maintenant vous connecter.'
     } else if (newStatus === 'modifiedLogin') {
       infoMessage.value = "Votre nom d'utilisateur a changé. Veuillez vous reconnecter."
+    } else if (newStatus === 'modifiedPassword') {
+      infoMessage.value = 'Votre mot de passe a changé. Veuillez vous reconnecter.'
     } else if (newStatus === 'resetPassword') {
       infoMessage.value = 'Votre mot de passe a été modifié avec succès.'
     }

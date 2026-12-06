@@ -59,4 +59,74 @@ describe('ProfileView (modification du profil)', () => {
       email: 'lecteur@dramatoons.test',
     })
   })
+
+  it('déconnecte et renvoie vers la connexion avec le message du mot de passe après un changement de mot de passe', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(useAuthStore().userId).toBeNull()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({
+      path: '/login',
+      query: { status: 'modifiedPassword' },
+    })
+  })
+
+  it('donne le message du mot de passe quand le login et le mot de passe changent ensemble', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#username').setValue('nouveau-login')
+    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(useAuthStore().userId).toBeNull()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({
+      path: '/login',
+      query: { status: 'modifiedPassword' },
+    })
+  })
+
+  it('garde le message du login quand seul le login change', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#username').setValue('nouveau-login')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(useAuthStore().userId).toBeNull()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({
+      path: '/login',
+      query: { status: 'modifiedLogin' },
+    })
+  })
+
+  it("reste connecté quand seul l'email change", async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
+    expect(vue.text()).toContain('Profil mis à jour avec succès !')
+  })
+
+  it("reste connecté et affiche l'erreur quand l'API refuse le changement de mot de passe", async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      Object.assign(new Error('422'), { isAxiosError: true, response: { status: 422 } }),
+    )
+
+    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
+    expect(vue.text()).toContain('Une erreur est survenue lors de la mise à jour.')
+  })
 })

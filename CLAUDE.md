@@ -48,7 +48,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 | Route | Vue |
 | --- | --- |
 | `/` | `DashboardView` si connecté (onglets `bibliotheque` et `catalogue`), sinon `LandingView` |
-| `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|verified\|modifiedLogin\|resetPassword` affiche un message |
+| `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|verified\|modifiedLogin\|modifiedPassword\|resetPassword` affiche un message |
 | `/verify`, `/profile` | Validation de l'email ; profil (connexion requise) |
 | `/admin/users[/:id]` | `ROLE_ADMIN` |
 | `/admin/webtoons[/:id]` | `ROLE_MODO` ou `ROLE_ADMIN` (le lien vers la fiche d'un lecteur n'est affiché qu'à l'admin) |
@@ -63,7 +63,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 ## Tests
 Vitest (`vitest.config.ts` reprend la configuration de Vite, donc l'alias `@/`), dans un faux navigateur (`jsdom`).
 - Un fichier `*.spec.ts` dans un dossier `__tests__/` à côté du code testé. Seuls ces dossiers sont lus par `tsconfig.vitest.json` et les règles Vitest d'ESLint ; `tsconfig.app.json` les exclut. Descriptions (`describe`, `it`) en français.
-- Les tests ne contactent jamais l'API : hors de `services/__tests__/api.spec.ts`, qui passe un faux `adapter` à axios, `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
+- Les tests ne contactent jamais l'API : hors de `services/__tests__/api.spec.ts` et `api.session.spec.ts` (refus d'une session), qui passent un faux `adapter` à axios, `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
 - Un store Pinia s'utilise après `setActivePinia(createPinia())` dans `beforeEach` ; `window.confirm` se remplace par `vi.stubGlobal('confirm', …)`.
 
 ## Git

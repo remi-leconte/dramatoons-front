@@ -183,6 +183,7 @@ const handleUpdateProfile = async () => {
     }
 
     const loginChanged = authStore.login !== form.value.login
+    const passwordChanged = 'plainPassword' in payload
 
     const { data } = await api.patch<User>(`/users/${form.value.id}`, payload)
 
@@ -190,7 +191,11 @@ const handleUpdateProfile = async () => {
     form.value.login = data.login
     form.value.email = data.email
 
-    if (loginChanged) {
+    // Un nouveau mot de passe coupe toutes les sessions du compte côté API, celle-ci comprise
+    if (passwordChanged) {
+      authStore.logout()
+      router.push({ path: '/login', query: { status: 'modifiedPassword' } })
+    } else if (loginChanged) {
       authStore.logout()
       router.push({ path: '/login', query: { status: 'modifiedLogin' } })
     } else {
