@@ -13,6 +13,7 @@ vi.mock('@/services/api', () => ({
 describe("router (accès selon la session, demandée à l'API au premier affichage)", () => {
   beforeEach(async () => {
     vi.resetAllMocks()
+    vi.unstubAllGlobals()
     setActivePinia(createPinia())
   })
 
@@ -44,7 +45,6 @@ describe("router (accès selon la session, demandée à l'API au premier afficha
 
     expect(alerte).toHaveBeenCalledTimes(2)
     expect(alerte).toHaveBeenLastCalledWith('Impossible de joindre le serveur. Veuillez réessayer.')
-    vi.unstubAllGlobals()
   })
 
   it("ouvre une page réservée à un utilisateur connecté, et renvoie à l'accueil une page d'invité", async () => {

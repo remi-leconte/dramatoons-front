@@ -10,7 +10,8 @@ interface MeResponse {
   roles: string[]
 }
 
-// Laissées par l'ancienne session, qui gardait ses jetons dans le navigateur : un jeton oublié resterait lisible par un script
+// Laissées par l'ancienne session, qui gardait ses jetons dans le navigateur : un jeton oublié resterait lisible par un script.
+// Temporaire, à retirer avec remi-leconte/dramatoons-workspace#13
 const ANCIENNES_CLES = ['token', 'refreshToken', 'userId', 'login', 'roles']
 
 export const useAuthStore = defineStore('auth', () => {
