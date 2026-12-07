@@ -112,7 +112,7 @@ const handleLogin = async () => {
 
   try {
     const response = await api.post<LoginResponse>(
-      '/login',
+      '/session/login',
       {
         login: form.value.identifier,
         password: form.value.password,
@@ -121,9 +121,7 @@ const handleLogin = async () => {
         headers: { 'Content-Type': 'application/json' },
       },
     )
-    const { token, refresh_token, user } = response.data
-
-    authStore.setUserSession(token, refresh_token, user)
+    authStore.setUser(response.data.user)
     router.push('/')
   } catch (error) {
     if (isAxiosError(error) && error.response) {

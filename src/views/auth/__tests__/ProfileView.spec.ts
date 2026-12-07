@@ -10,7 +10,7 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 const router = { push: vi.fn<(destination: unknown) => void>() }
 
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>() },
+  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>(), delete: vi.fn<AppelApi>() },
 }))
 vi.mock('vue-router', () => ({ useRouter: () => router }))
 
@@ -19,9 +19,7 @@ const PROFIL = { id: 12, login: 'lecteur', email: 'lecteur@dramatoons.test', ver
 async function ouvrir() {
   vi.mocked(api.get).mockResolvedValue({ data: PROFIL })
   vi.mocked(api.patch).mockResolvedValue({ data: PROFIL })
-  const auth = useAuthStore()
-  auth.userId = PROFIL.id
-  auth.login = PROFIL.login
+  useAuthStore().setUser({ id: PROFIL.id, login: PROFIL.login, roles: ['ROLE_USER'] })
   const vue = mount(ProfileView, { global: { stubs: { RouterLink: true } } })
   await flushPromises()
   return vue
@@ -128,5 +126,18 @@ describe('ProfileView (modification du profil)', () => {
     expect(useAuthStore().userId).toBe(12)
     expect(router.push).not.toHaveBeenCalled()
     expect(vue.text()).toContain('Une erreur est survenue lors de la mise à jour.')
+  })
+
+  it("oublie la session et mène à l'accueil après la suppression du compte", async () => {
+    vi.mocked(api.delete).mockResolvedValue({ data: null })
+    const vue = await ouvrir()
+
+    await vue.get('.btn-danger.full-width').trigger('click')
+    await vue.get('.modal-overlay .btn-danger').trigger('click')
+    await flushPromises()
+
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith('/users/12')
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
   })
 })

@@ -4,8 +4,7 @@ import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
 vi.hoisted(() => {
   window.APP_CONFIG = { apiUrl: 'https://api.test', stagingAuth: '' } as typeof window.APP_CONFIG
 })
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ token: null }) }))
-vi.mock('@/router', () => ({ default: { push: vi.fn<() => void>() } }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ clear: vi.fn<() => void>() }) }))
 
 const { default: api } = await import('@/services/api')
 
@@ -43,6 +42,13 @@ describe("api (en-têtes posés sur chaque appel à l'API)", () => {
     })
 
     expect(contentType()).toBe('multipart/form-data')
+  })
+
+  it("envoie le cookie de session à l'API, et aucun jeton lisible par la page", async () => {
+    await api.get('/me', { adapter })
+
+    expect(envoyee?.withCredentials).toBe(true)
+    expect(envoyee?.headers.get('Authorization')).toBeUndefined()
   })
 
   it('demande du JSON-LD sans poser de Content-Type sur un GET', async () => {

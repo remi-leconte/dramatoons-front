@@ -94,14 +94,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
 
-  if (authStore.isAuthenticated && authStore.roles.length === 0) {
-    try {
-      await authStore.fetchUserProfile()
-    } catch {
-      authStore.logout()
-      return { name: 'login' }
-    }
-  }
+  await authStore.loadSession()
 
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
   const guestOnly = to.matched.some((record) => record.meta.guestOnly)

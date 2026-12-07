@@ -137,7 +137,6 @@ let observer: IntersectionObserver | null = null
 
 onMounted(async () => {
   isInitializing.value = true
-  await authStore.fetchUserProfile()
   initPreferences()
 
   const queryTitle = route.query.title

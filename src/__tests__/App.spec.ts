@@ -1,13 +1,61 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import App from '@/App.vue'
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn<() => void>() }) }))
-vi.mock('@/services/api', () => ({ default: {}, COVER_BASE_URL: '' }))
+const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => void>() }))
+
+vi.mock('vue-router', () => ({ useRouter: () => router }))
+vi.mock('@/services/api', () => ({
+  default: { post: vi.fn<(...args: unknown[]) => Promise<unknown>>() },
+  COVER_BASE_URL: '',
+}))
 
 beforeEach(() => {
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
   setActivePinia(createPinia())
+})
+
+function afficherConnecte() {
+  useAuthStore().setUser({ id: 7, login: 'lecteur', roles: ['ROLE_USER'] })
+  return mount(App, {
+    global: {
+      stubs: { RouterLink: true, RouterView: true, HeaderSearch: true, WebtoonModal: true },
+    },
+  })
+}
+
+describe('App (déconnexion)', () => {
+  it("déconnecte par l'API et mène à l'accueil", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    const vue = afficherConnecte()
+
+    await vue.get('.nav-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/session/logout')
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it("prévient que l'utilisateur reste connecté si l'API ne répond pas", async () => {
+    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+    const alerte = vi.fn<(message?: string) => void>()
+    vi.stubGlobal('alert', alerte)
+    const vue = afficherConnecte()
+
+    await vue.get('.nav-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+      'Impossible de joindre le serveur : vous êtes toujours connecté.',
+    )
+    expect(useAuthStore().isAuthenticated).toBe(true)
+    expect(router.push).not.toHaveBeenCalled()
+  })
 })
 
 describe('App (pied de page)', () => {

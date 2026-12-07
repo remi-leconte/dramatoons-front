@@ -23,9 +23,13 @@ const closeSearchModal = () => {
   isSearchModalOpen.value = false
 }
 
-const handleLogout = () => {
-  authStore.logout()
-  router.push('/')
+const handleLogout = async () => {
+  try {
+    await authStore.logout()
+    router.push('/')
+  } catch {
+    window.alert('Impossible de joindre le serveur : vous êtes toujours connecté.')
+  }
 }
 </script>
 

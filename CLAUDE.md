@@ -8,7 +8,7 @@ CI, relecture IA, publication, recette, livraison et configuration des serveurs 
 Les dépendances ne sont installées que dans le conteneur. Depuis `front/` :
 
 ```sh
-docker compose up -d                          # dev sur http://localhost:5173
+docker compose up -d                          # dev sur http://dramatoons.local:5173
 docker compose exec front npm run type-check
 docker compose exec front npm run build       # type-check + build
 docker compose exec front npm run lint        # applique --fix
@@ -21,17 +21,17 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 `compose.override.yaml` (dev) se superpose à `compose.yaml` ; en recette et en prod, c'est `compose.prod.yaml` avec l'image publiée.
 
 ## Configuration
-- L'adresse de l'API est lue au démarrage, pas à la construction : la même image sert la recette et la prod. `public/config.js` (versionné, valeurs du dev) définit `window.APP_CONFIG` (`apiUrl`, `stagingAuth`), chargé par `index.html` avant l'application et lu par `src/services/api.ts` ; en recette et en prod, nginx le réécrit au démarrage (`docker/40-config-js.sh`, `docker/config.js.template`). Si `stagingAuth` n'est pas vide, chaque requête porte l'en-tête `X-Staging-Auth`.
+- L'adresse de l'API est lue au démarrage, pas à la construction : la même image sert la recette et la prod. Elle doit être sur le même site que le front (même domaine, en dev le même nom d'hôte), sinon le navigateur n'envoie pas le cookie de session. `public/config.js` (versionné, valeurs du dev : l'API sur le port 8081 du nom d'hôte du site) définit `window.APP_CONFIG` (`apiUrl`, `stagingAuth`), chargé par `index.html` avant l'application et lu par `src/services/api.ts` ; en recette et en prod, nginx le réécrit au démarrage (`docker/40-config-js.sh`, `docker/config.js.template`). Si `stagingAuth` n'est pas vide, chaque requête porte l'en-tête `X-Staging-Auth`.
 - Pas de variable `VITE_*` : une nouvelle valeur s'ajoute dans `public/config.js`, `docker/config.js.template`, `docker/40-config-js.sh` et l'`environment` de `compose.prod.yaml`.
 - Seule exception, la version du site (pied de page) est inscrite à la construction : `vite.config.ts` la met dans `__APP_VERSION__`, `dev` en local.
 
 ## Organisation
 - `src/services/` :
-  - `api.ts` : instance axios unique ; pose le `Content-Type` de chaque méthode (`application/ld+json` pour `POST` et `PUT`, `application/merge-patch+json` pour `PATCH`), ajoute le JWT, refait la requête après un refresh sur `401 Expired JWT Token` (un seul renouvellement à la fois ; refusé : `logout()` et retour à `/`). Tout autre 401 appelle `logout()` sans renouvellement ni redirection : c'est ainsi qu'un appareil dont l'API a coupé la session (« Invalid JWT Token », après un nouveau mot de passe) ou dont le compte est désactivé est déconnecté. Exporte `COVER_BASE_URL` ;
+  - `api.ts` : instance axios unique ; pose le `Content-Type` de chaque méthode (`application/ld+json` pour `POST` et `PUT`, `application/merge-patch+json` pour `PATCH`) et envoie le cookie de session (`withCredentials`). Tout 401 appelle `clear()` du store, sans redirection : c'est ainsi qu'un onglet dont la session a fini (expirée, déconnectée dans un autre onglet, coupée par l'API après un nouveau mot de passe, compte désactivé) se retrouve déconnecté. Exporte `COVER_BASE_URL` ;
   - `cover.ts` : `coverUrl(image, updated)`, l'adresse d'une couverture, ou `null` sans couverture ;
   - `scrollLock.ts` : `lockScroll()`, `unlockScroll()`, pour figer la page derrière la fenêtre d'un webtoon ;
   - `reloadOnUpdate.ts` : recharge l'application quand un onglet resté ouvert réclame des fichiers d'une version retirée.
-- `src/stores/auth.ts` : session (`token`, `refreshToken`, `userId`, `login`, `roles`) dans `localStorage`, `isAuthenticated`, `isAdmin`, `isModo` (modérateur ou administrateur).
+- `src/stores/auth.ts` : la session est un cookie `httpOnly` de l'API, que la page ne lit pas ; le store ne garde en mémoire que le compte connecté (`user` : `id`, `login`, `roles`), demandé une fois à `GET /me` par `loadSession()` (garde du routeur, au premier affichage), donné par `POST /session/login` (`setUser()`), oublié par `clear()`. `logout()` passe par `POST /session/logout` (seule l'API efface le cookie) et laisse remonter une erreur réseau sans déconnecter. Aucun jeton dans `localStorage` : `loadSession()` efface ceux de l'ancienne session. `isAuthenticated`, `isAdmin`, `isModo` (modérateur ou administrateur).
 - `src/router/index.ts` : routes et leurs `meta` (`requiresAuth`, `guestOnly`, `roles`). Toute page s'ouvre en haut, même avec Précédent, sauf un lien vers une section (`#retrait`).
 - `src/types/` : `Webtoon`, `WebtoonTitle`, `Progress` (= WebtoonUser), `User`, `HydraCollection`.
 - `src/composables/dashboard/` :
@@ -63,7 +63,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 ## Tests
 Vitest (`vitest.config.ts` reprend la configuration de Vite, donc l'alias `@/`), dans un faux navigateur (`jsdom`).
 - Un fichier `*.spec.ts` dans un dossier `__tests__/` à côté du code testé. Seuls ces dossiers sont lus par `tsconfig.vitest.json` et les règles Vitest d'ESLint ; `tsconfig.app.json` les exclut. Descriptions (`describe`, `it`) en français.
-- Les tests ne contactent jamais l'API : hors de `services/__tests__/api.spec.ts` et `api.session.spec.ts` (refus d'une session), qui passent un faux `adapter` à axios, `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
+- Les tests ne contactent jamais l'API : hors de `services/__tests__/api.spec.ts` et `api.session.spec.ts` (session refusée), qui passent un faux `adapter` à axios, `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
 - Un store Pinia s'utilise après `setActivePinia(createPinia())` dans `beforeEach` ; `window.confirm` se remplace par `vi.stubGlobal('confirm', …)`.
 
 ## Git

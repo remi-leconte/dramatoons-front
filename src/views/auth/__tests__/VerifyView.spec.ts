@@ -56,7 +56,7 @@ describe("VerifyView (lien de vérification de l'email)", () => {
 
   it('confirme la vérification sur la page à un utilisateur connecté, au lieu de le mener à la connexion', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: null })
-    useAuthStore().token = 'jeton'
+    useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'] })
 
     const vue = await ouvrir(LIEN)
 
@@ -82,7 +82,7 @@ describe("VerifyView (lien de vérification de l'email)", () => {
     "signale à un utilisateur connecté un lien refusé par l'API (%i) et l'envoie redemander un lien depuis son profil",
     async (statut) => {
       vi.mocked(api.post).mockRejectedValue(refusParLApi(statut))
-      useAuthStore().token = 'jeton'
+      useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'] })
 
       const vue = await ouvrir(LIEN)
 
