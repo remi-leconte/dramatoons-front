@@ -46,10 +46,14 @@ export interface LoginPayload {
   password: string
 }
 
+export interface SessionUser {
+  id: number
+  login: string
+  roles: string[]
+}
+
 export interface LoginResponse {
-  token: string
-  refresh_token: string
-  user: User
+  user: SessionUser
 }
 
 export interface RegisterPayload {

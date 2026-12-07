@@ -1,20 +1,68 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
+import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import LoginView from '@/views/auth/LoginView.vue'
 
 const route = { query: {} as Record<string, unknown> }
+const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => void>() }))
 
 vi.mock('@/services/api', () => ({
   default: { post: vi.fn<(...args: unknown[]) => Promise<unknown>>() },
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => route,
-  useRouter: () => ({ push: vi.fn<(destination: unknown) => void>() }),
+  useRouter: () => router,
 }))
 
 beforeEach(() => {
+  vi.resetAllMocks()
+  route.query = {}
   setActivePinia(createPinia())
+})
+
+async function seConnecter() {
+  const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
+  await vue.get('#identifier').setValue('lecteur')
+  await vue.get('#password').setValue('secret')
+  await vue.get('form').trigger('submit')
+  await flushPromises()
+  return vue
+}
+
+describe('LoginView (connexion)', () => {
+  it("se connecte par la session du site, retient le compte renvoyé par l'API, sans jeton, et mène à l'accueil", async () => {
+    const user = { id: 7, login: 'lecteur', roles: ['ROLE_USER'] }
+    vi.mocked(api.post).mockResolvedValue({ data: { user } })
+
+    await seConnecter()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(
+      '/session/login',
+      { login: 'lecteur', password: 'secret' },
+      { headers: { 'Content-Type': 'application/json' } },
+    )
+    expect(useAuthStore().user).toEqual(user)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it('signale des identifiants refusés, sans se connecter', async () => {
+    const reponse = {
+      status: 401,
+      data: { code: 401, message: 'Invalid credentials.' },
+    } as AxiosResponse
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, reponse),
+    )
+
+    const vue = await seConnecter()
+
+    expect(vue.get('.error-alert').text()).toBe('Identifiants incorrects. Veuillez réessayer.')
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
 })
 
 describe('LoginView (messages à l’arrivée sur la page)', () => {

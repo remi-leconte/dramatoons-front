@@ -59,10 +59,7 @@ function webtoon(champs: Partial<Webtoon>): Webtoon {
 }
 
 function afficher(contenu: Webtoon | null, utilisateur = CREATEUR, roles = ['ROLE_USER']) {
-  const auth = useAuthStore()
-  auth.userId = utilisateur
-  auth.roles = roles
-  auth.token = 'jeton'
+  useAuthStore().setUser({ id: utilisateur, login: 'lecteur', roles })
   return mount(WebtoonModal, { props: { webtoon: contenu } })
 }
 

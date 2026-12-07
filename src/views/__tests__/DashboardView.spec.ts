@@ -32,9 +32,7 @@ function appelsWebtoons() {
 }
 
 async function afficher() {
-  const auth = useAuthStore()
-  auth.token = 'jeton'
-  auth.userId = 1
+  useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'] })
   const vue = mount(DashboardView, {
     global: { stubs: { RouterLink: true, WebtoonModal: true } },
   })

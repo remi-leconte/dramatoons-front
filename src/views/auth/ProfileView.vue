@@ -191,12 +191,12 @@ const handleUpdateProfile = async () => {
     form.value.login = data.login
     form.value.email = data.email
 
-    // Un nouveau mot de passe coupe toutes les sessions du compte côté API, celle-ci comprise
+    // Un nouveau mot de passe ou un nouveau login coupe la session côté API, celle-ci comprise
     if (passwordChanged) {
-      authStore.logout()
+      authStore.clear()
       router.push({ path: '/login', query: { status: 'modifiedPassword' } })
     } else if (loginChanged) {
-      authStore.logout()
+      authStore.clear()
       router.push({ path: '/login', query: { status: 'modifiedLogin' } })
     } else {
       infoMessage.value = 'Profil mis à jour avec succès !'
@@ -244,7 +244,7 @@ const handleDeleteAccount = async () => {
   try {
     await api.delete(`/users/${form.value.id}`)
     showDeleteModal.value = false
-    authStore.logout()
+    authStore.clear()
     router.push('/')
   } catch (error) {
     showDeleteModal.value = false

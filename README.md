@@ -34,7 +34,7 @@ Le détail (organisation du code, routes, conventions d'appel à l'API) est dans
 
 Prérequis :
 - Docker avec Docker Compose, et le réseau Docker externe `global_proxy_network` ;
-- l'[API](https://github.com/remi-leconte/dramatoons-api) lancée en local : le front l'appelle sur http://localhost:8081 (`public/config.js`). Son jeu de données de développement fournit des comptes de test.
+- l'[API](https://github.com/remi-leconte/dramatoons-api) lancée en local : le front l'appelle sur le port 8081 du nom d'hôte de la page (`public/config.js`), sans quoi le navigateur n'envoie pas le cookie de session. Son jeu de données de développement fournit des comptes de test.
 
 ```sh
 git clone https://github.com/remi-leconte/dramatoons-front.git
@@ -43,7 +43,7 @@ docker network create global_proxy_network   # une seule fois, s'il n'existe pas
 docker compose up -d
 ```
 
-Le site répond alors sur http://localhost:5173, et se met à jour à chaque modification du code.
+Le site répond alors sur http://dramatoons.local:5173 (nom à faire pointer sur la machine, et autorisé par le CORS de l'API), et se met à jour à chaque modification du code.
 
 ## Qualité
 
