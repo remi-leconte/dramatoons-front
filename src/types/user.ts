@@ -1,4 +1,3 @@
-import type { SessionUser } from '@/stores/auth'
 import type { ProgressState } from './progress'
 
 export type UserSortKey = 'id' | 'login' | 'email' | 'roles' | 'lastLogin'
@@ -45,6 +44,12 @@ export interface UserUpdatePayload {
 export interface LoginPayload {
   login: string
   password: string
+}
+
+export interface SessionUser {
+  id: number
+  login: string
+  roles: string[]
 }
 
 export interface LoginResponse {

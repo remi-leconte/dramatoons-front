@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import type { RouteLocationNormalized } from 'vue-router'
 import api from '@/services/api'
 import router from '@/router'
@@ -19,11 +20,31 @@ describe("router (accès selon la session, demandée à l'API au premier afficha
     vi.mocked(api.get).mockResolvedValue({ data: { id: 7, username: 'lecteur', roles } })
 
   it("renvoie à la connexion une page réservée quand l'API ne reconnaît pas de session", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error('401'))
+    vi.mocked(api.get).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 401,
+      } as AxiosResponse),
+    )
 
     await router.push('/profile')
 
     expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it("sans réponse de l'API, prévient, ouvre une page publique mais pas une page réservée, sans renvoyer à la connexion", async () => {
+    vi.mocked(api.get).mockRejectedValue(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
+    const alerte = vi.fn<(message?: string) => void>()
+    vi.stubGlobal('alert', alerte)
+
+    await router.push('/privacy')
+    expect(router.currentRoute.value.name).toBe('privacy-policy')
+
+    await router.push('/profile')
+    expect(router.currentRoute.value.name).toBe('privacy-policy')
+
+    expect(alerte).toHaveBeenCalledTimes(2)
+    expect(alerte).toHaveBeenLastCalledWith('Impossible de joindre le serveur. Veuillez réessayer.')
+    vi.unstubAllGlobals()
   })
 
   it("ouvre une page réservée à un utilisateur connecté, et renvoie à l'accueil une page d'invité", async () => {

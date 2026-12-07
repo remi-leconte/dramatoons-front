@@ -94,7 +94,13 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
 
-  await authStore.loadSession()
+  try {
+    await authStore.loadSession()
+  } catch {
+    window.alert('Impossible de joindre le serveur. Veuillez réessayer.')
+    // Sans savoir si l'utilisateur est connecté, une page réservée ne s'ouvre pas
+    if (to.matched.some((record) => record.meta.requiresAuth)) return false
+  }
 
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
   const guestOnly = to.matched.some((record) => record.meta.guestOnly)

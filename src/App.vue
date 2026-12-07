@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { isAxiosError } from 'axios'
 import { useAuthStore } from './stores/auth'
 import { useRouter } from 'vue-router'
 import type { Webtoon } from '@/types'
@@ -27,8 +28,12 @@ const handleLogout = async () => {
   try {
     await authStore.logout()
     router.push('/')
-  } catch {
-    window.alert('Impossible de joindre le serveur : vous êtes toujours connecté.')
+  } catch (error) {
+    window.alert(
+      isAxiosError(error) && error.response
+        ? 'Une erreur est survenue : vous êtes toujours connecté.'
+        : 'Impossible de joindre le serveur : vous êtes toujours connecté.',
+    )
   }
 }
 </script>

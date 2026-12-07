@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 
@@ -16,6 +17,12 @@ const ME = {
   total: 3,
   roles: ['ROLE_MODO', 'ROLE_USER'],
 }
+
+const refus = () =>
+  new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+    status: 401,
+  } as AxiosResponse)
+const panne = () => new AxiosError('Network Error', AxiosError.ERR_NETWORK)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -40,7 +47,7 @@ describe('auth (session du site, gardée par le navigateur dans un cookie)', () 
   })
 
   it("n'est pas connecté quand l'API refuse la session", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error('401'))
+    vi.mocked(api.get).mockRejectedValue(refus())
     const auth = useAuthStore()
 
     await auth.loadSession()
@@ -49,8 +56,19 @@ describe('auth (session du site, gardée par le navigateur dans un cookie)', () 
     expect(auth.roles).toEqual([])
   })
 
+  it("ne se dit pas déconnecté sur une panne, et redemande à l'API à l'appel suivant", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(panne()).mockResolvedValueOnce({ data: ME })
+    const auth = useAuthStore()
+
+    await expect(auth.loadSession()).rejects.toThrow('Network Error')
+    await auth.loadSession()
+
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(auth.isAuthenticated).toBe(true)
+  })
+
   it("efface les jetons de l'ancienne session restés dans le navigateur", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error('401'))
+    vi.mocked(api.get).mockRejectedValue(refus())
     for (const cle of ['token', 'refreshToken', 'userId', 'login', 'roles'])
       localStorage.setItem(cle, 'ancien')
     localStorage.setItem('dramatoons_search_prefs', '{}')

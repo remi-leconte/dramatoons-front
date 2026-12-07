@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
@@ -42,7 +43,7 @@ describe('App (déconnexion)', () => {
   })
 
   it("prévient que l'utilisateur reste connecté si l'API ne répond pas", async () => {
-    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+    vi.mocked(api.post).mockRejectedValue(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
     const alerte = vi.fn<(message?: string) => void>()
     vi.stubGlobal('alert', alerte)
     const vue = afficherConnecte()
@@ -55,6 +56,25 @@ describe('App (déconnexion)', () => {
     )
     expect(useAuthStore().isAuthenticated).toBe(true)
     expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it("dit qu'une erreur est survenue si l'API répond en erreur, toujours connecté", async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Erreur', AxiosError.ERR_BAD_RESPONSE, undefined, null, {
+        status: 500,
+      } as AxiosResponse),
+    )
+    const alerte = vi.fn<(message?: string) => void>()
+    vi.stubGlobal('alert', alerte)
+    const vue = afficherConnecte()
+
+    await vue.get('.nav-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+      'Une erreur est survenue : vous êtes toujours connecté.',
+    )
+    expect(useAuthStore().isAuthenticated).toBe(true)
   })
 })
 

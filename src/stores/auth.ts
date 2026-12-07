@@ -1,12 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { isAxiosError } from 'axios'
 import api from '../services/api'
-
-export interface SessionUser {
-  id: number
-  login: string
-  roles: string[]
-}
+import type { SessionUser } from '@/types'
 
 interface MeResponse {
   id: number
@@ -44,7 +40,12 @@ export const useAuthStore = defineStore('auth', () => {
       .then(({ data }) => {
         user.value = { id: data.id, login: data.username, roles: data.roles }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // Une panne ne dit pas si la session est finie : la prochaine navigation redemandera
+        if (!isAxiosError(error) || error.response?.status !== 401) {
+          chargement = null
+          throw error
+        }
         user.value = null
       })
 
