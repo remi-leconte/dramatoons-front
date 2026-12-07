@@ -34,9 +34,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function loadSession(): Promise<void> {
-    for (const cle of ANCIENNES_CLES) localStorage.removeItem(cle)
+    if (chargement) return chargement
 
-    chargement ??= api
+    for (const cle of ANCIENNES_CLES) localStorage.removeItem(cle)
+    chargement = api
       .get<MeResponse>('/me', { headers: { Accept: 'application/json' } })
       .then(({ data }) => {
         user.value = { id: data.id, login: data.username, roles: data.roles }
