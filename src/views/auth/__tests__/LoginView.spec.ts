@@ -63,6 +63,26 @@ describe('LoginView (connexion)', () => {
     expect(useAuthStore().isAuthenticated).toBe(false)
     expect(router.push).not.toHaveBeenCalled()
   })
+
+  it('signale trop de tentatives de connexion, en gardant les identifiants saisis', async () => {
+    const reponse = {
+      status: 429,
+      data: { code: 429, message: 'Too many failed login attempts, please try again in 1 minute.' },
+    } as AxiosResponse
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, reponse),
+    )
+
+    const vue = await seConnecter()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de tentatives de connexion. Réessayez dans une minute.',
+    )
+    expect((vue.get('#identifier').element as HTMLInputElement).value).toBe('lecteur')
+    expect((vue.get('#password').element as HTMLInputElement).value).toBe('secret')
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
 })
 
 describe('LoginView (messages à l’arrivée sur la page)', () => {

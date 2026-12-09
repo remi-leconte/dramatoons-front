@@ -127,6 +127,8 @@ const handleLogin = async () => {
     if (isAxiosError(error) && error.response) {
       if (error.response.status === 401) {
         errorMessage.value = 'Identifiants incorrects. Veuillez réessayer.'
+      } else if (error.response.status === 429) {
+        errorMessage.value = 'Trop de tentatives de connexion. Réessayez dans une minute.'
       } else {
         errorMessage.value = 'Une erreur est survenue.'
       }
