@@ -59,10 +59,7 @@ function webtoon(champs: Partial<Webtoon>): Webtoon {
 }
 
 function afficher(contenu: Webtoon | null, utilisateur = CREATEUR, roles = ['ROLE_USER']) {
-  const auth = useAuthStore()
-  auth.userId = utilisateur
-  auth.roles = roles
-  auth.token = 'jeton'
+  useAuthStore().setUser({ id: utilisateur, login: 'lecteur', roles })
   return mount(WebtoonModal, { props: { webtoon: contenu } })
 }
 
@@ -155,7 +152,6 @@ describe('WebtoonModal (droits de modification du webtoon)', () => {
     expect(api.patch).toHaveBeenCalledWith(
       '/webtoons/1',
       expect.objectContaining({ title: { title: 'Solo' }, status: 'ongoing' }),
-      expect.anything(),
     )
   })
 
@@ -182,7 +178,7 @@ describe('WebtoonModal (droits de modification du webtoon)', () => {
       expect(interrupteur(vue, 'Publier au catalogue')).toBe(true)
 
       await enregistrerLeSuivi(vue)
-      expect(api.patch).toHaveBeenCalledWith('/webtoons/1', { publish: true }, expect.anything())
+      expect(api.patch).toHaveBeenCalledWith('/webtoons/1', { publish: true })
     },
   )
 })

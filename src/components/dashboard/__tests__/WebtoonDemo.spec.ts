@@ -129,10 +129,7 @@ describe('WebtoonModal (mode démo de la page d’accueil)', () => {
   })
 
   it('en mode démo, même un modérateur connecté n’a que les droits d’un lecteur', () => {
-    const auth = useAuthStore()
-    auth.userId = 7
-    auth.roles = ['ROLE_MODO']
-    auth.token = 'jeton'
+    useAuthStore().setUser({ id: 7, login: 'modo', roles: ['ROLE_MODO'] })
     const vue = mount(WebtoonModal, { props: { webtoon: webtoon(), demo: true } })
 
     expect(vue.text()).not.toContain('Publier au catalogue')

@@ -66,4 +66,18 @@ describe('WebtoonListView (administration des webtoons)', () => {
     await cliquerColonne(vue, 'ID')
     expect(dernierTri()).toEqual({ sortBy: 'id', sortOrder: 'desc', order: [] })
   })
+
+  it('affiche les webtoons reçus et calcule le nombre de pages depuis le total', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        member: [{ id: 7, title: { title: 'Solo' }, status: 'ongoing', publish: true }],
+        totalItems: 41,
+      },
+    })
+
+    const vue = await afficher()
+
+    expect(vue.text()).toContain('Solo')
+    expect(vue.get('.pagination').text()).toContain('1 / 3')
+  })
 })

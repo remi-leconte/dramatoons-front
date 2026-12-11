@@ -71,10 +71,9 @@ const fetchUsers = async (page = 1) => {
 
     const { data } = await api.get<HydraCollection<User>>(`/users?${params.toString()}`)
 
-    users.value = data['hydra:member'] ?? data.member ?? []
+    users.value = data.member
 
-    const totalItems = data['hydra:totalItems'] ?? data.totalItems ?? 0
-    totalPages.value = Math.max(1, Math.ceil(totalItems / itemsPerPage.value))
+    totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
     currentPage.value = page
   } catch (error) {
     console.error('Erreur lors de la récupération des utilisateurs :', error)
@@ -129,9 +128,7 @@ const handleConfirmAction = async () => {
       const updatedStatus = !selectedUser.value.publish
       const userPayload: Pick<User, 'publish'> = { publish: updatedStatus }
 
-      await api.patch(`/users/${selectedUser.value.id}`, userPayload, {
-        headers: { 'Content-Type': 'application/merge-patch+json' },
-      })
+      await api.patch(`/users/${selectedUser.value.id}`, userPayload)
       selectedUser.value.publish = updatedStatus
     }
   } catch (error) {

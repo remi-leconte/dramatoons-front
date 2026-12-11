@@ -49,9 +49,8 @@ const fetchWebtoons = async () => {
   loading.value = true
   try {
     const { data } = await api.get<HydraCollection<Webtoon>>(nextPageUrl.value)
-    webtoons.value.push(...(data['hydra:member'] ?? data.member ?? []))
-    const view = data['hydra:view'] || data.view
-    nextPageUrl.value = view?.['hydra:next'] || view?.next || null
+    webtoons.value.push(...data.member)
+    nextPageUrl.value = data.view?.next ?? null
   } catch (error) {
     console.error(error)
     nextPageUrl.value = null
@@ -138,7 +137,6 @@ let observer: IntersectionObserver | null = null
 
 onMounted(async () => {
   isInitializing.value = true
-  await authStore.fetchUserProfile()
   initPreferences()
 
   const queryTitle = route.query.title

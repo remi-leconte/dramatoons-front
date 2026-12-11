@@ -34,7 +34,7 @@ Le détail (organisation du code, routes, conventions d'appel à l'API) est dans
 
 Prérequis :
 - Docker avec Docker Compose, et le réseau Docker externe `global_proxy_network` ;
-- l'[API](https://github.com/remi-leconte/dramatoons-api) lancée en local : le front l'appelle sur http://localhost:8081 (`public/config.js`). Son jeu de données de développement fournit des comptes de test.
+- l'[API](https://github.com/remi-leconte/dramatoons-api) lancée en local : le front l'appelle sur le port 8081 du nom d'hôte de la page (`public/config.js`), sans quoi le navigateur n'envoie pas le cookie de session. Son jeu de données de développement fournit des comptes de test.
 
 ```sh
 git clone https://github.com/remi-leconte/dramatoons-front.git
@@ -43,13 +43,13 @@ docker network create global_proxy_network   # une seule fois, s'il n'existe pas
 docker compose up -d
 ```
 
-Le site répond alors sur http://localhost:5173, et se met à jour à chaque modification du code.
+Le site répond alors sur http://dramatoons.local:5173 (nom à faire pointer sur la machine, et autorisé par le CORS de l'API), et se met à jour à chaque modification du code.
 
 ## Qualité
 
 - **Tests** : Vitest, sur la logique des suivis de lecture, le rechargement après une mise à jour et l'administration des webtoons. Ils ne contactent jamais l'API : les règles de droits et de visibilité sont testées dans l'API.
 - **Vérifications** : contrôle des types (vue-tsc), oxlint et ESLint sans aucun avertissement toléré, formatage Prettier.
-- **Intégration continue** (GitHub Actions) : vérifications, tests et construction de l'image de production sur chaque pull request. Une relecture par IA relit en plus chaque pull request vers une release, en priorité sur la sécurité et les règles métier ; la moindre remarque la bloque.
+- **Intégration continue** (GitHub Actions) : vérifications, tests et construction de l'image de production sur chaque pull request. Une relecture par IA relit en plus chaque pull request vers une release, en priorité sur la sécurité et les règles métier : toute remarque bloquante la bloque, et les remarques mineures pendant 2 tours seulement.
 
 ```sh
 docker compose exec front npm run ci   # vérifications
@@ -58,7 +58,7 @@ docker compose exec front npm test     # tests
 
 ## Livraison
 
-Chaque fusion dans une branche de release publie l'image Docker et met à jour la recette. À la fusion de la release dans `main`, l'image recettée est livrée telle quelle, sans reconstruction : elle reçoit son numéro de version, et la mise en production attend l'approbation du développeur. Le détail est dans les sections « Publication et déploiement » et « Livraison » du [`CLAUDE.md`](CLAUDE.md).
+Chaque fusion dans une branche de release publie l'image Docker et met à jour la recette. À la fusion de la release dans `main`, l'image recettée est livrée telle quelle, sans reconstruction : elle reçoit son numéro de version, et la mise en production attend l'approbation du développeur. Le détail est dans le [skill `ci-livraison`](https://github.com/remi-leconte/dramatoons-workspace/blob/main/.claude/skills/ci-livraison/SKILL.md) du dépôt `dramatoons-workspace`.
 
 ## Projet Dramatoons
 

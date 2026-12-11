@@ -179,21 +179,24 @@ const handleUpdateProfile = async () => {
     }
 
     if (form.value.newPassword) {
-      payload.password = form.value.newPassword
+      payload.plainPassword = form.value.newPassword
     }
 
     const loginChanged = authStore.login !== form.value.login
+    const passwordChanged = 'plainPassword' in payload
 
-    const { data } = await api.patch<User>(`/users/${form.value.id}`, payload, {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-    })
+    const { data } = await api.patch<User>(`/users/${form.value.id}`, payload)
 
     form.value.verified = data.verified ?? false
     form.value.login = data.login
     form.value.email = data.email
 
-    if (loginChanged) {
-      authStore.logout()
+    // Un nouveau mot de passe ou un nouveau login coupe la session côté API, celle-ci comprise
+    if (passwordChanged) {
+      authStore.clear()
+      router.push({ path: '/login', query: { status: 'modifiedPassword' } })
+    } else if (loginChanged) {
+      authStore.clear()
       router.push({ path: '/login', query: { status: 'modifiedLogin' } })
     } else {
       infoMessage.value = 'Profil mis à jour avec succès !'
@@ -241,7 +244,7 @@ const handleDeleteAccount = async () => {
   try {
     await api.delete(`/users/${form.value.id}`)
     showDeleteModal.value = false
-    authStore.logout()
+    authStore.clear()
     router.push('/')
   } catch (error) {
     showDeleteModal.value = false

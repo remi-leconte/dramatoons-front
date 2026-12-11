@@ -19,7 +19,7 @@ vi.mock('vue-router', () => ({
 
 const UPDATED = '2026-11-22T10:00:00+00:00'
 
-async function afficher(image?: string) {
+function simulerApi(image?: string, suivis: unknown[] = []) {
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
     String(url).startsWith('/webtoons/')
       ? {
@@ -32,11 +32,19 @@ async function afficher(image?: string) {
             publish: true,
           },
         }
-      : { data: { member: [] } },
+      : { data: { member: suivis } },
   )
+}
+
+async function ouvrir() {
   const vue = mount(WebtoonDetailView, { global: { stubs: { RouterLink: true } } })
   await flushPromises()
-  return vue.getComponent(WebtoonCoverUploader)
+  return vue
+}
+
+async function afficher(image?: string) {
+  simulerApi(image)
+  return (await ouvrir()).getComponent(WebtoonCoverUploader)
 }
 
 beforeEach(() => {
@@ -58,5 +66,16 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
     expect(couverture.props('imageUrl')).toBe(
       `https://api.test/upload/cover/abc.jpg?t=${new Date(UPDATED).getTime()}`,
     )
+  })
+
+  it('affiche les suivis des lecteurs reçus de l’API', async () => {
+    simulerApi(undefined, [
+      { id: 30, state: 'reading', rate: 4, bookmark: 12, reader: { id: 4, login: 'lecteur' } },
+    ])
+
+    const vue = await ouvrir()
+
+    expect(vue.text()).toContain('Lecteurs associés (1)')
+    expect(vue.text()).toContain('reading')
   })
 })

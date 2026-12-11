@@ -79,7 +79,12 @@ const form = ref<LoginForm>({
   password: '',
 })
 
-type AuthStatusQuery = 'registered' | 'verified' | 'modifiedLogin' | 'resetPassword'
+type AuthStatusQuery =
+  | 'registered'
+  | 'verified'
+  | 'modifiedLogin'
+  | 'modifiedPassword'
+  | 'resetPassword'
 
 watch(
   () => route?.query?.status as AuthStatusQuery | undefined,
@@ -92,6 +97,8 @@ watch(
         'Votre adresse e-mail a été validée avec succès ! Vous pouvez maintenant vous connecter.'
     } else if (newStatus === 'modifiedLogin') {
       infoMessage.value = "Votre nom d'utilisateur a changé. Veuillez vous reconnecter."
+    } else if (newStatus === 'modifiedPassword') {
+      infoMessage.value = 'Votre mot de passe a changé. Veuillez vous reconnecter.'
     } else if (newStatus === 'resetPassword') {
       infoMessage.value = 'Votre mot de passe a été modifié avec succès.'
     }
@@ -105,7 +112,7 @@ const handleLogin = async () => {
 
   try {
     const response = await api.post<LoginResponse>(
-      '/login',
+      '/session/login',
       {
         login: form.value.identifier,
         password: form.value.password,
@@ -114,14 +121,14 @@ const handleLogin = async () => {
         headers: { 'Content-Type': 'application/json' },
       },
     )
-    const { token, refresh_token, user } = response.data
-
-    authStore.setUserSession(token, refresh_token, user)
+    authStore.setUser(response.data.user)
     router.push('/')
   } catch (error) {
     if (isAxiosError(error) && error.response) {
       if (error.response.status === 401) {
         errorMessage.value = 'Identifiants incorrects. Veuillez réessayer.'
+      } else if (error.response.status === 429) {
+        errorMessage.value = 'Trop de tentatives de connexion. Réessayez dans une minute.'
       } else {
         errorMessage.value = 'Une erreur est survenue.'
       }

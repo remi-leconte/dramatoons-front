@@ -1,8 +1,73 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import type { RouteLocationNormalized } from 'vue-router'
+import api from '@/services/api'
 import router from '@/router'
 
-vi.mock('@/services/api', () => ({ default: {}, COVER_BASE_URL: '' }))
+vi.mock('@/services/api', () => ({
+  default: { get: vi.fn<(...args: unknown[]) => Promise<unknown>>() },
+  COVER_BASE_URL: '',
+}))
+
+describe("router (accès selon la session, demandée à l'API au premier affichage)", () => {
+  beforeEach(async () => {
+    vi.resetAllMocks()
+    vi.unstubAllGlobals()
+    setActivePinia(createPinia())
+  })
+
+  const connecte = (roles: string[]) =>
+    vi.mocked(api.get).mockResolvedValue({ data: { id: 7, username: 'lecteur', roles } })
+
+  it("renvoie à la connexion une page réservée quand l'API ne reconnaît pas de session", async () => {
+    vi.mocked(api.get).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 401,
+      } as AxiosResponse),
+    )
+
+    await router.push('/profile')
+
+    expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it("sans réponse de l'API, prévient, ouvre une page publique mais pas une page réservée, sans renvoyer à la connexion", async () => {
+    vi.mocked(api.get).mockRejectedValue(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
+    const alerte = vi.fn<(message?: string) => void>()
+    vi.stubGlobal('alert', alerte)
+
+    await router.push('/privacy')
+    expect(router.currentRoute.value.name).toBe('privacy-policy')
+
+    await router.push('/profile')
+    expect(router.currentRoute.value.name).toBe('privacy-policy')
+
+    expect(alerte).toHaveBeenCalledTimes(2)
+    expect(alerte).toHaveBeenLastCalledWith('Impossible de joindre le serveur. Veuillez réessayer.')
+  })
+
+  it("ouvre une page réservée à un utilisateur connecté, et renvoie à l'accueil une page d'invité", async () => {
+    connecte(['ROLE_USER'])
+
+    await router.push('/profile')
+    expect(router.currentRoute.value.name).toBe('profile')
+
+    await router.push('/login')
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it("réserve l'administration des utilisateurs à l'administrateur, selon les rôles donnés par l'API", async () => {
+    connecte(['ROLE_MODO', 'ROLE_USER'])
+    await router.push('/admin/users')
+    expect(router.currentRoute.value.name).toBe('home')
+
+    setActivePinia(createPinia())
+    connecte(['ROLE_ADMIN', 'ROLE_USER'])
+    await router.push('/admin/users')
+    expect(router.currentRoute.value.name).toBe('admin-users')
+  })
+})
 
 type Defilement = NonNullable<typeof router.options.scrollBehavior>
 const defiler = router.options.scrollBehavior as Defilement

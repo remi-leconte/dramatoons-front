@@ -38,7 +38,7 @@ export const createDefaultUser = (): User => ({
 export interface UserUpdatePayload {
   login?: string
   email?: string
-  password?: string
+  plainPassword?: string
 }
 
 export interface LoginPayload {
@@ -46,15 +46,19 @@ export interface LoginPayload {
   password: string
 }
 
+export interface SessionUser {
+  id: number
+  login: string
+  roles: string[]
+}
+
 export interface LoginResponse {
-  token: string
-  refresh_token: string
-  user: User
+  user: SessionUser
 }
 
 export interface RegisterPayload {
   email: string
-  password: string
+  plainPassword: string
   login: string
 }
 
@@ -65,8 +69,4 @@ export interface ForgotPasswordPayload {
 export interface ResetPasswordPayload {
   token: string
   password: string
-}
-
-export interface VerifyPayload {
-  token: string
 }

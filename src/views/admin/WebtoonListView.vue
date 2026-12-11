@@ -49,10 +49,9 @@ const fetchWebtoons = async (page = 1) => {
     params.append('sortOrder', sortOrder.value)
 
     const { data } = await api.get<HydraCollection<Webtoon>>(`/webtoons?${params.toString()}`)
-    webtoons.value = data['hydra:member'] ?? data.member ?? []
+    webtoons.value = data.member
 
-    const totalItems = data['hydra:totalItems'] || data.totalItems || 0
-    totalPages.value = Math.max(1, Math.ceil(totalItems / itemsPerPage.value))
+    totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
     currentPage.value = page
   } catch (error) {
     console.error('Erreur lors de la récupération des webtoons :', error)
