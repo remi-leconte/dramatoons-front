@@ -6,6 +6,5 @@ services:
     image: ghcr.io/remi-leconte/dramatoons-front:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
     environment:
       API_URL: ${API_URL:?}
-      STAGING_AUTH: ${STAGING_AUTH:-}
     ports:
       - "127.0.0.1:${HTTP_PORT:?}:80"

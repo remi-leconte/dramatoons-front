@@ -1,9 +1,7 @@
 import axios from 'axios'
 import { useAuthStore } from '../stores/auth'
 
-const { apiUrl, stagingAuth } = window.APP_CONFIG
-
-const stagingHeaders = stagingAuth ? { 'X-Staging-Auth': `Basic ${btoa(stagingAuth)}` } : {}
+const { apiUrl } = window.APP_CONFIG
 
 const api = axios.create({
   baseURL: apiUrl,
@@ -13,7 +11,6 @@ const api = axios.create({
     post: { 'Content-Type': 'application/ld+json' },
     put: { 'Content-Type': 'application/ld+json' },
     patch: { 'Content-Type': 'application/merge-patch+json' },
-    ...stagingHeaders,
   },
 })
 
