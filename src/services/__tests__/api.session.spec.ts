@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosAdapter, type AxiosResponse } from 'axios'
 
 vi.hoisted(() => {
-  window.APP_CONFIG = { apiUrl: 'https://api.test', stagingAuth: '' } as typeof window.APP_CONFIG
+  window.APP_CONFIG = { apiUrl: 'https://api.test' }
 })
 
 const authStore = vi.hoisted(() => ({ clear: vi.fn<() => void>() }))
