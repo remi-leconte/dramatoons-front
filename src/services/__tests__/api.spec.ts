@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
 
 vi.hoisted(() => {
-  // Un ancien config.js de recette, encore en cache, fournit toujours stagingAuth
+  // Ancienne configuration gardée exprès : sans elle, le test de l'en-tête de la recette passerait aussi avec l'ancien code
   window.APP_CONFIG = {
     apiUrl: 'https://api.test',
     stagingAuth: 'login:mdp',
