@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
 
 vi.hoisted(() => {
-  window.APP_CONFIG = { apiUrl: 'https://api.test', stagingAuth: '' } as typeof window.APP_CONFIG
+  // Ancienne configuration gardée exprès : sans elle, le test de l'en-tête de la recette passerait aussi avec l'ancien code
+  window.APP_CONFIG = {
+    apiUrl: 'https://api.test',
+    stagingAuth: 'login:mdp',
+  } as typeof window.APP_CONFIG
 })
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ clear: vi.fn<() => void>() }) }))
 
@@ -56,5 +60,13 @@ describe("api (en-têtes posés sur chaque appel à l'API)", () => {
 
     expect(envoyee?.headers.get('Accept')).toBe('application/ld+json')
     expect(contentType()).toBeUndefined()
+  })
+
+  it("n'envoie plus le mot de passe de la recette, même si la configuration le fournit encore", async () => {
+    await api.get('/webtoons', { adapter })
+    expect(envoyee?.headers.get('X-Staging-Auth')).toBeUndefined()
+
+    await api.post('/webtoons', { status: 'ongoing' }, { adapter })
+    expect(envoyee?.headers.get('X-Staging-Auth')).toBeUndefined()
   })
 })
