@@ -48,6 +48,13 @@ describe('LoginView (connexion)', () => {
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
   })
 
+  it('indique au navigateur le login et le mot de passe enregistré', () => {
+    const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('#identifier').attributes('autocomplete')).toBe('username')
+    expect(vue.get('#password').attributes('autocomplete')).toBe('current-password')
+  })
+
   it('signale des identifiants refusés, sans se connecter', async () => {
     const reponse = {
       status: 401,

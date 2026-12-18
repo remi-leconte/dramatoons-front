@@ -18,6 +18,7 @@
             id="username"
             v-model="form.login"
             type="text"
+            autocomplete="username"
             required
             :disabled="loading || deleting"
           />
@@ -29,6 +30,7 @@
             id="email"
             v-model="form.email"
             type="email"
+            autocomplete="email"
             required
             :disabled="loading || deleting"
           />
@@ -53,12 +55,12 @@
 
         <div class="input-group">
           <label for="newPassword">Nouveau mot de passe (laisser vide pour ne pas changer)</label>
-          <input
+          <ChampMotDePasse
             id="newPassword"
             v-model="form.newPassword"
-            type="password"
-            placeholder="••••••••"
+            autocomplete="new-password"
             :disabled="loading || deleting"
+            :erreur="passwordError"
           />
         </div>
 
@@ -119,6 +121,8 @@ import { isAxiosError } from 'axios'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
+import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
+import { erreurDeLongueur, messageDuChamp } from '@/services/motDePasse'
 
 interface ProfileForm {
   id?: number
@@ -136,6 +140,7 @@ const deleting = ref(false)
 const showDeleteModal = ref(false)
 const sendingVerification = ref(false)
 const errorMessage = ref('')
+const passwordError = ref('')
 const infoMessage = ref('')
 
 const form = ref<ProfileForm>({
@@ -168,9 +173,12 @@ onMounted(async () => {
 const handleUpdateProfile = async () => {
   if (!form.value.id) return
 
-  loading.value = true
   errorMessage.value = ''
   infoMessage.value = ''
+  passwordError.value = form.value.newPassword ? erreurDeLongueur(form.value.newPassword) : ''
+  if (passwordError.value) return
+
+  loading.value = true
 
   try {
     const payload: UserUpdatePayload = {
@@ -203,6 +211,9 @@ const handleUpdateProfile = async () => {
       form.value.newPassword = ''
     }
   } catch (error) {
+    passwordError.value = messageDuChamp(error, 'plainPassword')
+    if (passwordError.value) return
+
     if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue lors de la mise à jour.'
     } else {

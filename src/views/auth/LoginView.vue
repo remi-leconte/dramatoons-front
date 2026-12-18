@@ -18,6 +18,7 @@
             id="identifier"
             v-model="form.identifier"
             type="text"
+            autocomplete="username"
             placeholder="login"
             required
             :disabled="loading"
@@ -31,11 +32,10 @@
               >Mot de passe oublié ?</router-link
             >
           </div>
-          <input
+          <ChampMotDePasse
             id="password"
             v-model="form.password"
-            type="password"
-            placeholder="••••••••"
+            autocomplete="current-password"
             required
             :disabled="loading"
           />
@@ -60,6 +60,7 @@ import { isAxiosError } from 'axios'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
+import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 
 const router = useRouter()
 const route = useRoute()
