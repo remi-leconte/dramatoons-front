@@ -19,7 +19,8 @@ describe('ChampMotDePasse (champ mot de passe)', () => {
     await bouton.trigger('click')
     expect(champ.get('input').attributes('type')).toBe('text')
     expect(bouton.attributes('aria-label')).toBe('Masquer le mot de passe')
-    expect(bouton.attributes('aria-pressed')).toBe('true')
+    // Le libellé dit l'état : aria-pressed le dirait une seconde fois, en contradiction
+    expect(bouton.attributes('aria-pressed')).toBeUndefined()
 
     await bouton.trigger('click')
     expect(champ.get('input').attributes('type')).toBe('password')

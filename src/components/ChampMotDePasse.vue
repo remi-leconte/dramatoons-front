@@ -18,7 +18,6 @@
         type="button"
         class="basculer"
         :aria-label="visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
-        :aria-pressed="visible"
         :aria-controls="id"
         @click="visible = !visible"
       >
