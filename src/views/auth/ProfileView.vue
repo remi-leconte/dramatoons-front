@@ -212,6 +212,7 @@ const handleUpdateProfile = async () => {
     }
   } catch (error) {
     passwordError.value = messageDuChamp(error, 'plainPassword')
+    // Limite acceptée : un autre champ refusé dans la même réponse n'apparaît qu'au renvoi suivant (front#222)
     if (passwordError.value) return
 
     if (isAxiosError(error) && error.response) {

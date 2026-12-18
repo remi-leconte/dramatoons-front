@@ -9,7 +9,7 @@ const LONGUEUR_MAX = 1000
  * que de l'API : messageDuChamp().
  */
 export function erreurDeLongueur(motDePasse: string): string {
-  // Compte les caractères comme l'API (un emoji en vaut un), pas les unités de .length
+  // Compte en points de code, comme l'API, et non en unités UTF-16 comme .length
   const longueur = [...motDePasse].length
   if (longueur < LONGUEUR_MIN) return 'Le mot de passe doit contenir au moins 15 caractères.'
   if (longueur > LONGUEUR_MAX) return 'Le mot de passe doit contenir au plus 1 000 caractères.'
