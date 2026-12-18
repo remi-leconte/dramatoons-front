@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ProfileView from '@/views/auth/ProfileView.vue'
@@ -35,14 +36,14 @@ describe('ProfileView (modification du profil)', () => {
   it('envoie le nouveau mot de passe dans plainPassword, jamais dans password', async () => {
     const vue = await ouvrir()
 
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
     await vue.get('form').trigger('submit')
     await flushPromises()
 
     expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
       login: 'lecteur',
       email: 'lecteur@dramatoons.test',
-      plainPassword: 'nouveau',
+      plainPassword: 'nouveau mot de passe',
     })
   })
 
@@ -56,12 +57,13 @@ describe('ProfileView (modification du profil)', () => {
       login: 'lecteur',
       email: 'lecteur@dramatoons.test',
     })
+    expect(vue.find('#newPassword-erreur').exists()).toBe(false)
   })
 
   it('déconnecte et renvoie vers la connexion avec le message du mot de passe après un changement de mot de passe', async () => {
     const vue = await ouvrir()
 
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -76,7 +78,7 @@ describe('ProfileView (modification du profil)', () => {
     const vue = await ouvrir()
 
     await vue.get('#username').setValue('nouveau-login')
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -119,13 +121,62 @@ describe('ProfileView (modification du profil)', () => {
       Object.assign(new Error('422'), { isAxiosError: true, response: { status: 422 } }),
     )
 
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
     await vue.get('form').trigger('submit')
     await flushPromises()
 
     expect(useAuthStore().userId).toBe(12)
     expect(router.push).not.toHaveBeenCalled()
     expect(vue.text()).toContain('Une erreur est survenue lors de la mise à jour.')
+  })
+
+  it('refuse avant l’envoi un nouveau mot de passe de 14 caractères, avec le message sous le champ', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#newPassword').setValue('a'.repeat(14))
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(vue.get('#newPassword-erreur').text()).toBe(
+      'Le mot de passe doit contenir au moins 15 caractères.',
+    )
+  })
+
+  it('affiche sous le champ le refus d’un mot de passe fuité, et reste connecté', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 422,
+        data: {
+          violations: [
+            {
+              propertyPath: 'plainPassword',
+              message:
+                'Ce mot de passe figure dans une fuite de données connue : choisissez-en un autre.',
+            },
+          ],
+        },
+      } as AxiosResponse),
+    )
+
+    await vue.get('#newPassword').setValue('motdepassemotdepasse')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('#newPassword-erreur').text()).toBe(
+      'Ce mot de passe figure dans une fuite de données connue : choisissez-en un autre.',
+    )
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('indique au navigateur le login et un nouveau mot de passe', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('#username').attributes('autocomplete')).toBe('username')
+    expect(vue.get('#newPassword').attributes('autocomplete')).toBe('new-password')
   })
 
   it("oublie la session et mène à l'accueil après la suppression du compte", async () => {
