@@ -18,6 +18,7 @@
             id="username"
             v-model="form.username"
             type="text"
+            autocomplete="username"
             placeholder="Votre pseudo"
             required
             :disabled="loading"
@@ -30,6 +31,7 @@
             id="email"
             v-model="form.email"
             type="email"
+            autocomplete="email"
             placeholder="votre@email.com"
             required
             :disabled="loading"
@@ -38,13 +40,13 @@
 
         <div class="input-group">
           <label for="password">Mot de passe</label>
-          <input
+          <ChampMotDePasse
             id="password"
             v-model="form.password"
-            type="password"
-            placeholder="••••••••"
+            autocomplete="new-password"
             required
             :disabled="loading"
+            :erreur="passwordError"
           />
         </div>
 
@@ -66,11 +68,14 @@ import { ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRouter } from 'vue-router'
 import api from '../../services/api'
+import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
+import { erreurDeLongueur, messageDuChamp } from '@/services/motDePasse'
 
 const router = useRouter()
 const loading = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const passwordError = ref('')
 
 interface ApiErrorResponse {
   'hydra:description'?: string
@@ -90,9 +95,12 @@ const form = ref<RegisterForm>({
 })
 
 const handleRegister = async () => {
-  loading.value = true
   errorMessage.value = ''
   successMessage.value = ''
+  passwordError.value = erreurDeLongueur(form.value.password)
+  if (passwordError.value) return
+
+  loading.value = true
 
   try {
     const payload: RegisterPayload = {
@@ -104,6 +112,10 @@ const handleRegister = async () => {
     await api.post<User>('/users', payload)
     router.push({ path: '/login', query: { status: 'registered' } })
   } catch (error) {
+    passwordError.value = messageDuChamp(error, 'plainPassword')
+    // Limite acceptée : un autre champ refusé dans la même réponse n'apparaît qu'au renvoi suivant (front#222)
+    if (passwordError.value) return
+
     if (isAxiosError<ApiErrorResponse>(error) && error.response) {
       errorMessage.value =
         error.response.data['hydra:description'] ||
@@ -112,6 +124,8 @@ const handleRegister = async () => {
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
     }
+  } finally {
+    loading.value = false
   }
 }
 </script>
