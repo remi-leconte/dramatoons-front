@@ -9,11 +9,16 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>() },
+  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>() },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
 }))
+// Réactive, comme celle de Vue Router : la vue réutilisée doit suivre un changement d'id
+const route = await vi.hoisted(async () => {
+  const { reactive } = await import('vue')
+  return reactive({ params: { id: '1' } })
+})
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { id: '1' } }),
+  useRoute: () => route,
   useRouter: () => ({ push: vi.fn<() => void>() }),
 }))
 
@@ -49,6 +54,7 @@ async function afficher(image?: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  route.params.id = '1'
   setActivePinia(createPinia())
 })
 
@@ -77,5 +83,29 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
 
     expect(vue.text()).toContain('Lecteurs associés (1)')
     expect(vue.text()).toContain('reading')
+  })
+
+  it('passe au webtoon demandé quand seul l’id de la page change, et enregistre celui-là', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: unknown) => {
+      const id = /^\/webtoons\/(\d+)$/.exec(String(url))?.[1]
+      return id
+        ? { data: { id: Number(id), title: { title: `Webtoon ${id}` }, status: 'ongoing' } }
+        : { data: { member: [] } }
+    })
+    vi.stubGlobal('alert', vi.fn<() => void>())
+    const vue = await ouvrir()
+    expect(vue.text()).toContain('Détail Webtoon #1')
+
+    route.params.id = '2'
+    await flushPromises()
+
+    expect(vue.text()).toContain('Détail Webtoon #2')
+    expect((vue.find('input.app-input-field').element as HTMLInputElement).value).toBe('Webtoon 2')
+    expect(api.get).toHaveBeenCalledWith('/webtoon_users?webtoon=/webtoons/2')
+
+    await vue.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.patch).toHaveBeenCalledWith('/webtoons/2', expect.anything())
+    expect(api.patch).not.toHaveBeenCalledWith('/webtoons/1', expect.anything())
   })
 })

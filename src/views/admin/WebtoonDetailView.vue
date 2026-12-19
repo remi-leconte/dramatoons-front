@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Webtoon, WebtoonPayload, Progress, HydraCollection } from '@/types'
 import { createDefaultWebtoon } from '@/types'
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../../services/api'
 import { coverUrl } from '../../services/cover'
@@ -11,11 +11,13 @@ import WebtoonCoverUploader from '../../components/modal/WebtoonCoverUploader.vu
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const webtoonId = route.params.id
+// La vue est réutilisée quand seul l'id change (bouton « Administrer le webtoon » de la recherche du bandeau) :
+// sans relecture de la route, la fiche garderait l'autre webtoon et l'enregistrerait à sa place
+const webtoonId = computed(() => String(route.params.id))
 
 const webtoon = ref<Webtoon>({
   ...createDefaultWebtoon(),
-  id: Number(webtoonId),
+  id: Number(webtoonId.value),
 })
 
 const readerProgressions = ref<Progress[]>([])
@@ -38,14 +40,14 @@ const formatDate = (dateString?: string | null): string => {
 const fetchData = async () => {
   loading.value = true
   try {
-    const webtoonRes = await api.get<Webtoon>(`/webtoons/${webtoonId}`)
+    const webtoonRes = await api.get<Webtoon>(`/webtoons/${webtoonId.value}`)
     webtoon.value = {
       ...webtoonRes.data,
       status: webtoonRes.data.status || 'ongoing',
     }
 
     const progressRes = await api.get<HydraCollection<Progress>>(
-      `/webtoon_users?webtoon=/webtoons/${webtoonId}`,
+      `/webtoon_users?webtoon=/webtoons/${webtoonId.value}`,
     )
     readerProgressions.value = progressRes.data.member
   } catch (error) {
@@ -61,7 +63,7 @@ const handleUpdate = async () => {
     if (selectedFile.value) {
       const formData = new FormData()
       formData.append('file', selectedFile.value)
-      await api.post(`/webtoons/${webtoonId}/cover`, formData, {
+      await api.post(`/webtoons/${webtoonId.value}/cover`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
     }
@@ -72,7 +74,7 @@ const handleUpdate = async () => {
       publish: webtoon.value.publish,
     }
 
-    await api.patch(`/webtoons/${webtoonId}`, payload)
+    await api.patch(`/webtoons/${webtoonId.value}`, payload)
 
     alert('Modifications enregistrées.')
     await fetchData()
@@ -87,14 +89,21 @@ const handleUpdate = async () => {
 const handleDelete = async () => {
   if (!confirm('Confirmer la suppression de ce webtoon ?')) return
   try {
-    await api.delete(`/webtoons/${webtoonId}`)
+    await api.delete(`/webtoons/${webtoonId.value}`)
     router.push('/admin/webtoons')
   } catch (error) {
     console.error('Erreur de suppression :', error)
   }
 }
 
-onMounted(() => fetchData())
+watch(
+  webtoonId,
+  () => {
+    selectedFile.value = null
+    fetchData()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
