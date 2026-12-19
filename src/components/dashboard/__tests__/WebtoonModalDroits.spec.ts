@@ -22,7 +22,10 @@ vi.mock('@/composables/dashboard/useWebtoonProgress', async (original) => ({
   confirmLeavingUnpublished: () => true,
 }))
 const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => Promise<unknown>>() }))
-vi.mock('vue-router', () => ({ useRouter: () => router }))
+vi.mock('vue-router', async (original) => ({
+  ...(await original<typeof import('vue-router')>()),
+  useRouter: () => router,
+}))
 
 const CREATEUR = 7
 const AUTRE = 99
@@ -75,6 +78,20 @@ function interrupteur(vue: Fenetre, libelle: string) {
 
 function boutonAdministrer(vue: Fenetre) {
   return vue.findAll('.modal-actions button').find((b) => b.text() === 'Administrer le webtoon')
+}
+
+// Un vrai échec de Vue Router : navigation arrêtée par une garde, ou vers la page déjà affichée
+async function echecDeNavigation(refusee: boolean) {
+  const { createMemoryHistory, createRouter } =
+    await vi.importActual<typeof import('vue-router')>('vue-router')
+  const vrai = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/admin/webtoons/:id', name: 'admin-webtoon-detail', component: {} }],
+  })
+  const destination = { name: 'admin-webtoon-detail', params: { id: 1 } }
+  if (refusee) vrai.beforeEach(() => false)
+  else await vrai.push(destination)
+  return vrai.push(destination)
 }
 
 function modifiable(vue: Fenetre) {
@@ -269,8 +286,7 @@ describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
   })
 
   it('reste ouverte si la navigation vers l’administration est refusée', async () => {
-    // Échec de navigation renvoyé par Vue Router quand une garde arrête la navigation
-    router.push.mockResolvedValue({ type: 4 })
+    router.push.mockResolvedValue(await echecDeNavigation(true))
     const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
 
     await boutonAdministrer(vue)!.trigger('click')
@@ -278,6 +294,16 @@ describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
 
     expect(router.push).toHaveBeenCalledTimes(1)
     expect(vue.emitted('close')).toBeUndefined()
+  })
+
+  it('se ferme quand la fiche de ce webtoon est déjà affichée', async () => {
+    router.push.mockResolvedValue(await echecDeNavigation(false))
+    const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
+
+    await boutonAdministrer(vue)!.trigger('click')
+    await flushPromises()
+
+    expect(vue.emitted('close')).toHaveLength(1)
   })
 
   it('enregistre aussitôt un changement en attente avant d’ouvrir l’administration', async () => {

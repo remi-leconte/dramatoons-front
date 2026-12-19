@@ -4,7 +4,7 @@ import type { Webtoon, WebtoonPayload, WebtoonTitle } from '@/types'
 import api from '../../services/api.ts'
 import { coverUrl } from '../../services/cover'
 import { ref, computed, watch, nextTick, type PropType } from 'vue'
-import { useRouter } from 'vue-router'
+import { NavigationFailureType, isNavigationFailure, useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { useAuthStore } from '../../stores/auth.ts'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
@@ -362,9 +362,10 @@ const openAdministration = async () => {
     if (errorMessage.value) return
   }
 
-  // Navigation refusée (session impossible à charger) : le modérateur reste sur sa page, la fenêtre aussi
   const failure = await router.push({ name: 'admin-webtoon-detail', params: { id } })
-  if (failure) return
+  // Navigation refusée (session impossible à charger) : le modérateur reste sur sa page, la fenêtre aussi.
+  // Déjà sur cette fiche (fenêtre rouverte par la recherche du bandeau) : elle est affichée, la fenêtre se ferme
+  if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
   // Ouverte depuis la recherche du bandeau, la fenêtre est hors de la page quittée : elle resterait affichée
   emit('close')
 }
