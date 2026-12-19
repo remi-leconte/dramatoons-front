@@ -111,9 +111,10 @@ const handleDelete = async () => {
   } catch (error) {
     console.error('Erreur de suppression :', error)
     // Son propre compte se supprime depuis le profil : l'API le dit
-    const detail = isAxiosError<{ detail?: string }>(error)
-      ? error.response?.data?.detail
-      : undefined
+    const detail =
+      isAxiosError<{ detail?: string }>(error) && error.response?.status === 403
+        ? error.response.data?.detail
+        : undefined
     alert(detail ?? 'Une erreur est survenue lors de la suppression.')
   }
 }

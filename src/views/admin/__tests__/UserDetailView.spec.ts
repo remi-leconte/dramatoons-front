@@ -133,6 +133,22 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     expect(alerte).toHaveBeenCalledWith(message)
   })
 
+  it('garde le message du site pour une autre erreur de suppression que le refus', async () => {
+    vi.stubGlobal('confirm', () => true)
+    vi.mocked(api.delete).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 404,
+        data: { detail: 'Not Found' },
+      } as AxiosResponse),
+    )
+    const vue = await afficher()
+
+    await vue.get('button.danger').trigger('click')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledWith('Une erreur est survenue lors de la suppression.')
+  })
+
   it('affiche les suivis du lecteur reçus de l’API', async () => {
     const vue = await afficher([
       {
