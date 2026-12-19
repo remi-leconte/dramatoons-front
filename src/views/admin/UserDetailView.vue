@@ -92,10 +92,10 @@ const handleUpdate = async () => {
     }
   } catch (error) {
     console.error('Erreur de mise à jour :', error)
-    // Son propre email se change depuis le profil, avec le mot de passe actuel
+    // Son propre login ou email se change depuis le profil, avec le mot de passe actuel
     alert(
       messageDuChamp(error, 'currentPassword')
-        ? 'Pour changer votre propre email, passez par votre profil.'
+        ? 'Pour changer votre propre login ou email, passez par votre profil.'
         : 'Une erreur est survenue lors de la mise à jour.',
     )
   } finally {
@@ -132,8 +132,8 @@ onMounted(() => fetchData())
     <template v-else>
       <form @submit.prevent="handleUpdate" class="detail-form">
         <div class="field">
-          <label>Login :</label>
-          <input v-model="user.login" class="app-input-field" required />
+          <label for="login">Login :</label>
+          <input id="login" v-model="user.login" class="app-input-field" required />
         </div>
         <div class="field">
           <label>Email :</label>

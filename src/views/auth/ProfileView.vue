@@ -55,7 +55,7 @@
 
         <div class="input-group">
           <label for="currentPassword"
-            >Mot de passe actuel (pour changer d'email ou de mot de passe)</label
+            >Mot de passe actuel (pour changer de login, d'email ou de mot de passe)</label
           >
           <ChampMotDePasse
             id="currentPassword"
@@ -185,7 +185,10 @@ const form = ref<ProfileForm>({
 })
 
 const motDePasseActuelExige = computed(
-  () => form.value.newPassword !== '' || form.value.email !== emailEnregistre.value,
+  () =>
+    form.value.newPassword !== '' ||
+    form.value.email !== emailEnregistre.value ||
+    form.value.login !== authStore.login,
 )
 
 onMounted(async () => {

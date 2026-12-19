@@ -96,25 +96,33 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('renvoie vers le profil quand l’API demande le mot de passe actuel pour son propre email', async () => {
-    const vue = await afficher()
-    vi.mocked(api.patch).mockRejectedValue(
-      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
-        status: 422,
-        data: {
-          violations: [
-            { propertyPath: 'currentPassword', message: 'Le mot de passe actuel est incorrect.' },
-          ],
-        },
-      } as AxiosResponse),
-    )
+  it.each([
+    ['login', '#login', 'nouveau-login'],
+    ['email', 'input[type="email"]', 'nouveau@dramatoons.test'],
+  ])(
+    'renvoie vers le profil quand l’API demande le mot de passe actuel pour son propre %s',
+    async (_champ, selecteur, valeur) => {
+      const vue = await afficher()
+      vi.mocked(api.patch).mockRejectedValue(
+        new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+          status: 422,
+          data: {
+            violations: [
+              { propertyPath: 'currentPassword', message: 'Le mot de passe actuel est incorrect.' },
+            ],
+          },
+        } as AxiosResponse),
+      )
 
-    await vue.get('input[type="email"]').setValue('nouveau@dramatoons.test')
-    await vue.get('form').trigger('submit')
-    await flushPromises()
+      await vue.get(selecteur).setValue(valeur)
+      await vue.get('form').trigger('submit')
+      await flushPromises()
 
-    expect(alerte).toHaveBeenCalledWith('Pour changer votre propre email, passez par votre profil.')
-  })
+      expect(alerte).toHaveBeenCalledWith(
+        'Pour changer votre propre login ou email, passez par votre profil.',
+      )
+    },
+  )
 
   it('affiche le message de l’API quand elle refuse la suppression', async () => {
     vi.stubGlobal('confirm', () => true)
