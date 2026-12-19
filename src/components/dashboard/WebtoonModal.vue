@@ -4,6 +4,7 @@ import type { Webtoon, WebtoonPayload, WebtoonTitle } from '@/types'
 import api from '../../services/api.ts'
 import { coverUrl } from '../../services/cover'
 import { ref, computed, watch, nextTick, type PropType } from 'vue'
+import { useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { useAuthStore } from '../../stores/auth.ts'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
@@ -34,6 +35,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'saved', 'created', 'deleted'])
 const authStore = useAuthStore()
+const router = useRouter()
 
 const isEditMode = computed(() => !!props.webtoon)
 
@@ -53,6 +55,8 @@ const isAddingSecondaryTitle = ref(false)
 const addSecondaryInputRef = ref<HTMLInputElement | null>(null)
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+// Enregistrement pas encore terminé, attendu avant d'ouvrir l'administration, qui relirait sinon le webtoon d'avant
+let currentSave: Promise<void> | null = null
 
 const bannerUrl = computed(
   () => props.cover ?? coverUrl(localWebtoon.value?.image, localWebtoon.value?.updated),
@@ -67,6 +71,7 @@ watch(bannerUrl, () => {
 // Calculé par l'API, qui voit tous les suivis (« Pas intéressé » compris), contrairement à readersCount
 const canEdit = computed(() => !isEditMode.value || localWebtoon.value?.canEdit === true)
 const canDelete = computed(() => isEditMode.value && canEdit.value)
+const canAdminister = computed(() => isModo.value && !!localWebtoon.value?.id)
 
 watch(
   () => props.webtoon,
@@ -250,14 +255,13 @@ const performAutoSave = async () => {
 
       await saveProgress(localWebtoon.value.id, progress)
 
-      if (canEdit.value || authStore.isModo) {
-        const webtoonPayload: Partial<WebtoonPayload> = canEdit.value
-          ? {
-              title: localWebtoon.value.title,
-              status: localWebtoon.value.status,
-              publish: localWebtoon.value.publish,
-            }
-          : { publish: localWebtoon.value.publish }
+      if (canEdit.value) {
+        // Sans la publication, qui ne se gère que dans l'administration : la valeur gardée par la fenêtre
+        // y annulerait une publication faite entre-temps
+        const webtoonPayload: Omit<WebtoonPayload, 'publish'> = {
+          title: localWebtoon.value.title,
+          status: localWebtoon.value.status,
+        }
 
         await api.patch(`/webtoons/${localWebtoon.value.id}`, webtoonPayload)
       }
@@ -271,10 +275,9 @@ const performAutoSave = async () => {
       const refreshedResponse = await api.get<Webtoon>(`/webtoons/${localWebtoon.value.id}`)
       emit('saved', { ...refreshedResponse.data, userProgress: localWebtoon.value.userProgress })
     } else {
-      const webtoonPayload: WebtoonPayload = {
+      const webtoonPayload: Omit<WebtoonPayload, 'publish'> = {
         title: localWebtoon.value.title,
         status: localWebtoon.value.status,
-        publish: localWebtoon.value.publish,
       }
 
       const { data: createdWebtoon } = await api.post<Webtoon>('/webtoons', webtoonPayload)
@@ -330,8 +333,34 @@ const onFieldChanged = () => {
   }
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
-    performAutoSave()
+    debounceTimer = null
+    saveNow()
   }, 500)
+}
+
+const saveNow = () => {
+  const save = performAutoSave().finally(() => {
+    if (currentSave === save) currentSave = null
+  })
+  currentSave = save
+}
+
+const openAdministration = async () => {
+  const id = localWebtoon.value?.id
+  if (!id) return
+
+  if (debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+    saveNow()
+  }
+  if (currentSave) {
+    await currentSave
+    // Rester sur la fenêtre, qui affiche l'erreur de l'enregistrement
+    if (errorMessage.value) return
+  }
+
+  await router.push({ name: 'admin-webtoon-detail', params: { id } })
 }
 
 const handleCoverSelected = async (file: File) => {
@@ -516,10 +545,7 @@ const deleteWebtoon = async () => {
             </div>
           </div>
 
-          <div
-            v-if="localWebtoon.status === 'completed' || canEdit || isModo"
-            class="toggles-section"
-          >
+          <div v-if="localWebtoon.status === 'completed' || canEdit" class="toggles-section">
             <div class="toggle-row">
               <span class="toggle-label">
                 <span
@@ -545,14 +571,6 @@ const deleteWebtoon = async () => {
                 <span class="slider round"></span>
               </label>
             </div>
-
-            <div v-if="isModo" class="toggle-row">
-              <span class="toggle-label">Publier au catalogue</span>
-              <label class="switch">
-                <input type="checkbox" v-model="localWebtoon.publish" @change="onFieldChanged" />
-                <span class="slider round"></span>
-              </label>
-            </div>
           </div>
 
           <div
@@ -570,8 +588,10 @@ const deleteWebtoon = async () => {
             v-model:progress="localWebtoon.userProgress"
             :loading="loading"
             :can-delete="canDelete"
+            :can-administer="canAdminister"
             @change="onFieldChanged"
             @delete="deleteWebtoon"
+            @administer="openAdministration"
             @validate="validateInputs"
           />
           <div v-else class="modal-auth-notice">

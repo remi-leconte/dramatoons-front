@@ -21,6 +21,8 @@ vi.mock('@/composables/dashboard/useWebtoonProgress', async (original) => ({
   saveProgress: vi.fn<AppelApi>(),
   confirmLeavingUnpublished: () => true,
 }))
+const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => Promise<void>>() }))
+vi.mock('vue-router', () => ({ useRouter: () => router }))
 
 const CREATEUR = 7
 const AUTRE = 99
@@ -69,6 +71,10 @@ function interrupteur(vue: Fenetre, libelle: string) {
   return vue
     .findAll('.toggle-row')
     .some((ligne) => ligne.text().includes(libelle) && ligne.find('label.switch').exists())
+}
+
+function boutonAdministrer(vue: Fenetre) {
+  return vue.findAll('.modal-actions button').find((b) => b.text() === 'Administrer le webtoon')
 }
 
 function modifiable(vue: Fenetre) {
@@ -149,10 +155,36 @@ describe('WebtoonModal (droits de modification du webtoon)', () => {
 
     await enregistrerLeSuivi(vue)
 
-    expect(api.patch).toHaveBeenCalledWith(
-      '/webtoons/1',
-      expect.objectContaining({ title: { title: 'Solo' }, status: 'ongoing' }),
-    )
+    // Égalité exacte : la publication n'est jamais envoyée depuis la fenêtre
+    expect(api.patch).toHaveBeenCalledWith('/webtoons/1', {
+      title: { title: 'Solo' },
+      status: 'ongoing',
+    })
+  })
+
+  it('un modérateur qui peut modifier le webtoon l’enregistre sans sa publication', async () => {
+    const vue = afficher(webtoon({ canEdit: true, publish: true }), CREATEUR, ['ROLE_MODO'])
+
+    await enregistrerLeSuivi(vue)
+
+    expect(api.patch).toHaveBeenCalledWith('/webtoons/1', {
+      title: { title: 'Solo' },
+      status: 'ongoing',
+    })
+  })
+
+  it('un modérateur crée un webtoon sans envoyer de publication : il est créé dépublié', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: webtoon({ id: 5 }) })
+    const vue = afficher(null, CREATEUR, ['ROLE_MODO'])
+
+    await vue.find('#webtoon-title').setValue('Nouveau')
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledWith('/webtoons', {
+      title: { title: 'Nouveau' },
+      status: 'ongoing',
+    })
   })
 
   it('un lecteur qui n’est pas le créateur ne modifie rien, et son suivi est enregistré seul', async () => {
@@ -167,18 +199,121 @@ describe('WebtoonModal (droits de modification du webtoon)', () => {
   })
 
   it.each([
-    ['qui n’en est pas le créateur', AUTRE],
-    ['qui en est le créateur', CREATEUR],
+    ['un modérateur qui n’en est pas le créateur', AUTRE, 'ROLE_MODO'],
+    ['un modérateur qui en est le créateur', CREATEUR, 'ROLE_MODO'],
+    ['un administrateur', AUTRE, 'ROLE_ADMIN'],
   ])(
-    'un modérateur %s ne modifie que la publication d’un webtoon publié',
-    async (_cas, utilisateur) => {
-      const vue = afficher(webtoon({ publish: true }), utilisateur, ['ROLE_MODO'])
+    '%s ne modifie rien d’un webtoon publié dans la fenêtre, pas même sa publication',
+    async (_cas, utilisateur, role) => {
+      const vue = afficher(webtoon({ publish: true }), utilisateur, [role])
 
       expect(modifiable(vue)).toEqual(RIEN)
-      expect(interrupteur(vue, 'Publier au catalogue')).toBe(true)
+      expect(vue.text()).not.toContain('Publier au catalogue')
 
       await enregistrerLeSuivi(vue)
-      expect(api.patch).toHaveBeenCalledWith('/webtoons/1', { publish: true })
+      expect(saveProgress).toHaveBeenCalledWith(1, expect.anything())
+      expect(api.patch).not.toHaveBeenCalled()
     },
   )
+
+  it('un modérateur ne voit la ligne « Série terminée » d’un webtoon non modifiable que si la série est terminée', () => {
+    expect(afficher(webtoon({}), AUTRE, ['ROLE_MODO']).text()).not.toContain('Série terminée')
+
+    const terminee = afficher(webtoon({ status: 'completed' }), AUTRE, ['ROLE_MODO'])
+    expect(terminee.text()).toContain('Série terminée')
+    expect(interrupteur(terminee, 'Série terminée')).toBe(false)
+  })
+})
+
+describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
+  it.each(['ROLE_MODO', 'ROLE_ADMIN'])('est proposé à un %s', (role) => {
+    expect(boutonAdministrer(afficher(webtoon({}), AUTRE, [role]))).toBeDefined()
+  })
+
+  it('n’est pas proposé à un lecteur, même créateur d’un webtoon qu’il peut supprimer', () => {
+    const vue = afficher(webtoon({ canEdit: true }))
+
+    expect(boutonAdministrer(vue)).toBeUndefined()
+    expect(vue.text()).toContain('Supprimer le webtoon')
+  })
+
+  it('ne dépend pas du bouton « Supprimer le webtoon »', () => {
+    const seul = afficher(webtoon({ publish: true }), AUTRE, ['ROLE_MODO'])
+    expect(boutonAdministrer(seul)).toBeDefined()
+    expect(seul.text()).not.toContain('Supprimer le webtoon')
+
+    const lesDeux = afficher(webtoon({ canEdit: true }), CREATEUR, ['ROLE_MODO'])
+    expect(boutonAdministrer(lesDeux)).toBeDefined()
+    expect(lesDeux.text()).toContain('Supprimer le webtoon')
+  })
+
+  it('apparaît dès que le webtoon en création est enregistré, sans fermer la fenêtre', async () => {
+    const vue = afficher(null, CREATEUR, ['ROLE_MODO'])
+    expect(boutonAdministrer(vue)).toBeUndefined()
+
+    // La page rend à la fenêtre le webtoon créé
+    await vue.setProps({ webtoon: webtoon({ id: 5, canEdit: true }) })
+
+    expect(boutonAdministrer(vue)).toBeDefined()
+  })
+
+  it('ouvre la fiche du webtoon dans l’administration', async () => {
+    const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
+
+    await boutonAdministrer(vue)!.trigger('click')
+    await flushPromises()
+
+    expect(router.push).toHaveBeenCalledWith({ name: 'admin-webtoon-detail', params: { id: 1 } })
+  })
+
+  it('enregistre aussitôt un changement en attente avant d’ouvrir l’administration', async () => {
+    const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
+
+    vue.getComponent(WebtoonUserProgressForm).vm.$emit('change')
+    await boutonAdministrer(vue)!.trigger('click')
+    await flushPromises()
+
+    expect(saveProgress).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveProgress).mock.invocationCallOrder[0]).toBeLessThan(
+      router.push.mock.invocationCallOrder[0]!,
+    )
+
+    // Le délai de la sauvegarde automatique est annulé : pas de second enregistrement
+    await vi.advanceTimersByTimeAsync(500)
+    expect(saveProgress).toHaveBeenCalledTimes(1)
+  })
+
+  it('attend la fin d’un enregistrement déjà parti avant d’ouvrir l’administration', async () => {
+    let terminer: () => void = () => {}
+    vi.mocked(saveProgress).mockReturnValue(new Promise<void>((resolve) => (terminer = resolve)))
+    const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
+
+    vue.getComponent(WebtoonUserProgressForm).vm.$emit('change')
+    await vi.advanceTimersByTimeAsync(500)
+    await boutonAdministrer(vue)!.trigger('click')
+    await flushPromises()
+    expect(router.push).not.toHaveBeenCalled()
+
+    terminer()
+    await flushPromises()
+    expect(router.push).toHaveBeenCalledTimes(1)
+  })
+
+  it('reste sur la fenêtre, avec le message, si l’enregistrement en attente échoue', async () => {
+    vi.mocked(saveProgress).mockRejectedValue({ isAxiosError: true, response: { status: 500 } })
+    const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
+
+    vue.getComponent(WebtoonUserProgressForm).vm.$emit('change')
+    await boutonAdministrer(vue)!.trigger('click')
+    await flushPromises()
+
+    expect(router.push).not.toHaveBeenCalled()
+    expect(vue.text()).toContain('Une erreur est survenue lors de la sauvegarde.')
+
+    // L'échec est affiché : un nouveau clic, sans changement en attente, ouvre l'administration
+    await boutonAdministrer(vue)!.trigger('click')
+    await flushPromises()
+    expect(router.push).toHaveBeenCalledTimes(1)
+  })
 })

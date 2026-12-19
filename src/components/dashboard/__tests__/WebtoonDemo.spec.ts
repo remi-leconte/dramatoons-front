@@ -13,6 +13,7 @@ import type { Webtoon } from '@/types'
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn<() => void>() }) }))
 vi.mock('@/services/api', () => ({
   default: {
     get: vi.fn<AppelApi>(),
@@ -132,7 +133,7 @@ describe('WebtoonModal (mode démo de la page d’accueil)', () => {
     useAuthStore().setUser({ id: 7, login: 'modo', roles: ['ROLE_MODO'] })
     const vue = mount(WebtoonModal, { props: { webtoon: webtoon(), demo: true } })
 
-    expect(vue.text()).not.toContain('Publier au catalogue')
+    expect(vue.text()).not.toContain('Administrer le webtoon')
     expect(vue.find('.btn-edit-title').exists()).toBe(false)
     expect(vue.getComponent(WebtoonUserProgressForm).props('canDelete')).toBe(false)
   })
