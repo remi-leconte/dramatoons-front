@@ -50,7 +50,8 @@ import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
-import { erreurDeLongueur, messageDuChamp } from '@/services/motDePasse'
+import { erreurDeLongueur } from '@/services/motDePasse'
+import { messageDuChamp } from '@/services/validation'
 
 const route = useRoute()
 const router = useRouter()
