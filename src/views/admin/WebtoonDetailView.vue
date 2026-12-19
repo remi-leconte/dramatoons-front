@@ -22,6 +22,7 @@ const webtoon = ref<Webtoon>({
 
 const readerProgressions = ref<Progress[]>([])
 const loading = ref(true)
+const loadError = ref(false)
 const saving = ref(false)
 const selectedFile = ref<File | null>(null)
 
@@ -38,22 +39,29 @@ const formatDate = (dateString?: string | null): string => {
 }
 
 const fetchData = async () => {
+  // Une réponse arrivée après un changement d'id est ignorée : elle afficherait l'autre webtoon sous ce nouvel id
+  const id = webtoonId.value
   loading.value = true
+  loadError.value = false
   try {
-    const webtoonRes = await api.get<Webtoon>(`/webtoons/${webtoonId.value}`)
+    const webtoonRes = await api.get<Webtoon>(`/webtoons/${id}`)
+    if (id !== webtoonId.value) return
     webtoon.value = {
       ...webtoonRes.data,
       status: webtoonRes.data.status || 'ongoing',
     }
 
     const progressRes = await api.get<HydraCollection<Progress>>(
-      `/webtoon_users?webtoon=/webtoons/${webtoonId.value}`,
+      `/webtoon_users?webtoon=/webtoons/${id}`,
     )
+    if (id !== webtoonId.value) return
     readerProgressions.value = progressRes.data.member
   } catch (error) {
+    if (id !== webtoonId.value) return
     console.error('Erreur lors de la récupération du détail :', error)
+    loadError.value = true
   } finally {
-    loading.value = false
+    if (id === webtoonId.value) loading.value = false
   }
 }
 
@@ -98,7 +106,10 @@ const handleDelete = async () => {
 
 watch(
   webtoonId,
-  () => {
+  (id) => {
+    // Rien du webtoon précédent ne doit rester dans le formulaire, même si ce chargement échoue
+    webtoon.value = { ...createDefaultWebtoon(), id: Number(id) }
+    readerProgressions.value = []
     selectedFile.value = null
     fetchData()
   },
@@ -112,6 +123,7 @@ watch(
     <h1>Détail Webtoon #{{ webtoonId }}</h1>
 
     <div v-if="loading">Chargement...</div>
+    <div v-else-if="loadError" class="error-alert">Impossible de charger ce webtoon.</div>
 
     <template v-else>
       <form @submit.prevent="handleUpdate" class="detail-form">

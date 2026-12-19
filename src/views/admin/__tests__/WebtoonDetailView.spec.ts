@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
 import WebtoonDetailView from '@/views/admin/WebtoonDetailView.vue'
@@ -51,6 +51,9 @@ async function afficher(image?: string) {
   simulerApi(image)
   return (await ouvrir()).getComponent(WebtoonCoverUploader)
 }
+
+// Une fiche restée affichée suivrait aussi la route partagée des tests suivants
+enableAutoUnmount(afterEach)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -107,5 +110,49 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
     await flushPromises()
     expect(api.patch).toHaveBeenCalledWith('/webtoons/2', expect.anything())
     expect(api.patch).not.toHaveBeenCalledWith('/webtoons/1', expect.anything())
+  })
+
+  it('n’affiche plus le webtoon précédent si le nouveau ne se charge pas', async () => {
+    simulerApi()
+    const vue = await ouvrir()
+    expect(vue.find('form').exists()).toBe(true)
+
+    vi.mocked(api.get).mockRejectedValue(new Error('réseau coupé'))
+    const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+    route.params.id = '2'
+    await flushPromises()
+
+    expect(vue.find('form').exists()).toBe(false)
+    expect(vue.text()).toContain('Impossible de charger ce webtoon.')
+    expect(vue.text()).not.toContain('Solo')
+    expect(erreur).toHaveBeenCalled()
+    erreur.mockRestore()
+  })
+
+  it('ignore la réponse d’un webtoon quitté qui arrive après celle du nouveau', async () => {
+    simulerApi()
+    const vue = await ouvrir()
+
+    // Chargement du webtoon 2 retenu, celui du webtoon 3 immédiat
+    let repondreDeux: (valeur: unknown) => void = () => {}
+    vi.mocked(api.get).mockImplementation((url: unknown) => {
+      const id = /^\/webtoons\/(\d+)$/.exec(String(url))?.[1]
+      if (!id) return Promise.resolve({ data: { member: [] } })
+      const reponse = {
+        data: { id: Number(id), title: { title: `Webtoon ${id}` }, status: 'ongoing' },
+      }
+      return id === '2'
+        ? new Promise((resolve) => (repondreDeux = () => resolve(reponse)))
+        : Promise.resolve(reponse)
+    })
+    route.params.id = '2'
+    await flushPromises()
+    route.params.id = '3'
+    await flushPromises()
+    repondreDeux(undefined)
+    await flushPromises()
+
+    expect(vue.text()).toContain('Détail Webtoon #3')
+    expect((vue.find('input.app-input-field').element as HTMLInputElement).value).toBe('Webtoon 3')
   })
 })
