@@ -111,6 +111,7 @@ describe('ProfileView (modification du profil)', () => {
     const vue = await ouvrir()
 
     await vue.get('#username').setValue('nouveau-login')
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -210,12 +211,22 @@ describe('ProfileView (modification du profil)', () => {
     expect(champs.indexOf('currentPassword')).toBeLessThan(champs.indexOf('newPassword'))
   })
 
-  it('exige le mot de passe actuel pour un nouveau mot de passe ou un nouvel email, pas pour le login seul', async () => {
+  it('dit que le mot de passe actuel sert à changer de login, d’email ou de mot de passe', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('label[for="currentPassword"]').text()).toBe(
+      "Mot de passe actuel (pour changer de login, d'email ou de mot de passe)",
+    )
+  })
+
+  it('exige le mot de passe actuel pour un nouveau login, un nouvel email ou un nouveau mot de passe, pas pour un profil inchangé', async () => {
     const vue = await ouvrir()
     const exige = () => vue.get('#currentPassword').attributes('required') !== undefined
 
     expect(exige()).toBe(false)
     await vue.get('#username').setValue('nouveau-login')
+    expect(exige()).toBe(true)
+    await vue.get('#username').setValue(PROFIL.login)
     expect(exige()).toBe(false)
     await vue.get('#email').setValue('nouveau@dramatoons.test')
     expect(exige()).toBe(true)
@@ -225,7 +236,7 @@ describe('ProfileView (modification du profil)', () => {
     expect(exige()).toBe(true)
   })
 
-  it('envoie le mot de passe actuel avec un nouvel email, et pas pour le login seul', async () => {
+  it('envoie le mot de passe actuel avec un nouvel email ou un nouveau login, et pas pour un profil inchangé', async () => {
     const vue = await ouvrir()
 
     await vue.get('#email').setValue('nouveau@dramatoons.test')
@@ -247,10 +258,21 @@ describe('ProfileView (modification du profil)', () => {
     expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
       login: 'nouveau-login',
       email: 'lecteur@dramatoons.test',
+      currentPassword: ACTUEL,
+    })
+
+    const inchange = await ouvrir()
+    vi.mocked(api.patch).mockClear()
+    await inchange.get('#currentPassword').setValue(ACTUEL)
+    await inchange.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: 'lecteur@dramatoons.test',
     })
   })
 
-  it('après un nouvel email enregistré, vide le mot de passe actuel et ne le redemande plus pour le login seul', async () => {
+  it('après un nouvel email enregistré, vide le mot de passe actuel, ne le redemande plus, et le redemande pour un nouveau login', async () => {
     const vue = await ouvrir()
     vi.mocked(api.patch).mockResolvedValue({
       data: { ...PROFIL, email: 'nouveau@dramatoons.test' },
@@ -266,11 +288,14 @@ describe('ProfileView (modification du profil)', () => {
 
     vi.mocked(api.patch).mockClear()
     await vue.get('#username').setValue('nouveau-login')
+    expect(vue.get('#currentPassword').attributes('required')).toBeDefined()
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
     expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
       login: 'nouveau-login',
       email: 'nouveau@dramatoons.test',
+      currentPassword: ACTUEL,
     })
   })
 
