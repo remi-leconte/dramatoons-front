@@ -5,7 +5,7 @@ import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth.ts'
 import api from '../../services/api'
-import { messageDuChamp } from '@/services/motDePasse'
+import { messageDuChamp } from '@/services/validation'
 
 const route = useRoute()
 const router = useRouter()

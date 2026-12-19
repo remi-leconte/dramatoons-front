@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AxiosError, type AxiosResponse } from 'axios'
-import { erreurDeLongueur, messageDuChamp } from '@/services/motDePasse'
-
-function refus(status: number, data: unknown) {
-  return new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
-    status,
-    data,
-  } as AxiosResponse)
-}
+import { erreurDeLongueur } from '@/services/motDePasse'
 
 describe('erreurDeLongueur (règles de longueur d’un nouveau mot de passe)', () => {
   it('refuse 14 caractères et accepte 15', () => {
@@ -32,24 +24,5 @@ describe('erreurDeLongueur (règles de longueur d’un nouveau mot de passe)', (
 
   it('accepte une phrase de passe avec espaces et accents, sans autre règle', () => {
     expect(erreurDeLongueur(' le héros lit le soir ')).toBe('')
-  })
-})
-
-describe('messageDuChamp (message de l’API pour un champ)', () => {
-  it('donne le message du champ demandé dans un refus 422', () => {
-    const erreur = refus(422, {
-      violations: [
-        { propertyPath: 'login', message: 'Ce nom d’utilisateur est déjà utilisé.' },
-        { propertyPath: 'plainPassword', message: 'Ce mot de passe figure dans une fuite.' },
-      ],
-    })
-
-    expect(messageDuChamp(erreur, 'plainPassword')).toBe('Ce mot de passe figure dans une fuite.')
-    expect(messageDuChamp(erreur, 'password')).toBe('')
-  })
-
-  it('ne donne rien pour une autre erreur', () => {
-    expect(messageDuChamp(refus(500, {}), 'plainPassword')).toBe('')
-    expect(messageDuChamp(new Error('panne'), 'plainPassword')).toBe('')
   })
 })

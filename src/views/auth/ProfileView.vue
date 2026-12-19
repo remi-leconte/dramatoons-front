@@ -147,7 +147,8 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
-import { erreurDeLongueur, messageDuChamp, TROP_DE_TENTATIVES } from '@/services/motDePasse'
+import { erreurDeLongueur, TROP_DE_TENTATIVES } from '@/services/motDePasse'
+import { messageDuChamp } from '@/services/validation'
 
 interface ProfileForm {
   id?: number

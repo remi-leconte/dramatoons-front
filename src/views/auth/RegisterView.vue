@@ -75,7 +75,8 @@ import { isAxiosError } from 'axios'
 import { useRouter } from 'vue-router'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
-import { erreurDeLongueur, messageDuChamp, refusHorsDesChamps } from '@/services/motDePasse'
+import { erreurDeLongueur } from '@/services/motDePasse'
+import { messageDuChamp, refusHorsDesChamps } from '@/services/validation'
 
 const router = useRouter()
 const loading = ref(false)
