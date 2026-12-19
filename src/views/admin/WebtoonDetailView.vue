@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Webtoon, WebtoonPayload, Progress, HydraCollection } from '@/types'
 import { createDefaultWebtoon } from '@/types'
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../../services/api'
 import { coverUrl } from '../../services/cover'
@@ -11,15 +11,18 @@ import WebtoonCoverUploader from '../../components/modal/WebtoonCoverUploader.vu
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const webtoonId = route.params.id
+// La vue est réutilisée quand seul l'id change (bouton « Administrer le webtoon » de la recherche du bandeau) :
+// sans relecture de la route, la fiche garderait l'autre webtoon et l'enregistrerait à sa place
+const webtoonId = computed(() => String(route.params.id))
 
 const webtoon = ref<Webtoon>({
   ...createDefaultWebtoon(),
-  id: Number(webtoonId),
+  id: Number(webtoonId.value),
 })
 
 const readerProgressions = ref<Progress[]>([])
 const loading = ref(true)
+const loadError = ref(false)
 const saving = ref(false)
 const selectedFile = ref<File | null>(null)
 
@@ -36,43 +39,55 @@ const formatDate = (dateString?: string | null): string => {
 }
 
 const fetchData = async () => {
+  // Une réponse arrivée après un changement d'id est ignorée : elle afficherait l'autre webtoon sous ce nouvel id
+  const id = webtoonId.value
   loading.value = true
+  loadError.value = false
   try {
-    const webtoonRes = await api.get<Webtoon>(`/webtoons/${webtoonId}`)
+    const webtoonRes = await api.get<Webtoon>(`/webtoons/${id}`)
+    if (id !== webtoonId.value) return
     webtoon.value = {
       ...webtoonRes.data,
       status: webtoonRes.data.status || 'ongoing',
     }
 
     const progressRes = await api.get<HydraCollection<Progress>>(
-      `/webtoon_users?webtoon=/webtoons/${webtoonId}`,
+      `/webtoon_users?webtoon=/webtoons/${id}`,
     )
+    if (id !== webtoonId.value) return
     readerProgressions.value = progressRes.data.member
   } catch (error) {
+    if (id !== webtoonId.value) return
     console.error('Erreur lors de la récupération du détail :', error)
+    loadError.value = true
   } finally {
-    loading.value = false
+    if (id === webtoonId.value) loading.value = false
   }
 }
 
 const handleUpdate = async () => {
+  // Lus avant l'envoi de la couverture : passé entre-temps à la fiche d'un autre webtoon, le modérateur
+  // enregistrerait sinon ce formulaire-ci (peut-être encore vide) sur l'autre webtoon
+  const id = webtoonId.value
+  const file = selectedFile.value
+  const payload: WebtoonPayload = {
+    title: { ...webtoon.value.title },
+    status: webtoon.value.status,
+    publish: webtoon.value.publish,
+  }
+
   saving.value = true
   try {
-    if (selectedFile.value) {
+    if (file) {
       const formData = new FormData()
-      formData.append('file', selectedFile.value)
-      await api.post(`/webtoons/${webtoonId}/cover`, formData, {
+      formData.append('file', file)
+      await api.post(`/webtoons/${id}/cover`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
     }
 
-    const payload: WebtoonPayload = {
-      title: webtoon.value.title,
-      status: webtoon.value.status,
-      publish: webtoon.value.publish,
-    }
-
-    await api.patch(`/webtoons/${webtoonId}`, payload)
+    await api.patch(`/webtoons/${id}`, payload)
+    if (id !== webtoonId.value) return
 
     alert('Modifications enregistrées.')
     await fetchData()
@@ -87,14 +102,24 @@ const handleUpdate = async () => {
 const handleDelete = async () => {
   if (!confirm('Confirmer la suppression de ce webtoon ?')) return
   try {
-    await api.delete(`/webtoons/${webtoonId}`)
+    await api.delete(`/webtoons/${webtoonId.value}`)
     router.push('/admin/webtoons')
   } catch (error) {
     console.error('Erreur de suppression :', error)
   }
 }
 
-onMounted(() => fetchData())
+watch(
+  webtoonId,
+  (id) => {
+    // Rien du webtoon précédent ne doit rester dans le formulaire, même si ce chargement échoue
+    webtoon.value = { ...createDefaultWebtoon(), id: Number(id) }
+    readerProgressions.value = []
+    selectedFile.value = null
+    fetchData()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -103,6 +128,7 @@ onMounted(() => fetchData())
     <h1>Détail Webtoon #{{ webtoonId }}</h1>
 
     <div v-if="loading">Chargement...</div>
+    <div v-else-if="loadError" class="error-alert">Impossible de charger ce webtoon.</div>
 
     <template v-else>
       <form @submit.prevent="handleUpdate" class="detail-form">

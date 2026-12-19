@@ -12,6 +12,7 @@ import WebtoonUserProgressForm from '@/components/modal/WebtoonUserProgressForm.
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn<() => void>() }) }))
 vi.mock('@/services/api', () => ({
   default: {
     get: vi.fn<AppelApi>(),
