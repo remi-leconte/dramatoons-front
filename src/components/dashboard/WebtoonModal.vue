@@ -361,6 +361,8 @@ const openAdministration = async () => {
   }
 
   await router.push({ name: 'admin-webtoon-detail', params: { id } })
+  // Ouverte depuis la recherche du bandeau, la fenêtre est hors de la page quittée : elle resterait affichée
+  emit('close')
 }
 
 const handleCoverSelected = async (file: File) => {

@@ -264,6 +264,8 @@ describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
     await flushPromises()
 
     expect(router.push).toHaveBeenCalledWith({ name: 'admin-webtoon-detail', params: { id: 1 } })
+    // La recherche du bandeau n'est pas démontée par la navigation : seule la fenêtre peut demander sa fermeture
+    expect(vue.emitted('close')).toHaveLength(1)
   })
 
   it('enregistre aussitôt un changement en attente avant d’ouvrir l’administration', async () => {
@@ -309,6 +311,7 @@ describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
     await flushPromises()
 
     expect(router.push).not.toHaveBeenCalled()
+    expect(vue.emitted('close')).toBeUndefined()
     expect(vue.text()).toContain('Une erreur est survenue lors de la sauvegarde.')
 
     // L'échec est affiché : un nouveau clic, sans changement en attente, ouvre l'administration
