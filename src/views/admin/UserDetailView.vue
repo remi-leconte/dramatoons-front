@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { User, Progress, HydraCollection } from '@/types'
 import { ref, computed, onMounted } from 'vue'
+import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth.ts'
 import api from '../../services/api'
+import { messageDuChamp } from '@/services/motDePasse'
 
 const route = useRoute()
 const router = useRouter()
@@ -90,7 +92,12 @@ const handleUpdate = async () => {
     }
   } catch (error) {
     console.error('Erreur de mise à jour :', error)
-    alert('Une erreur est survenue lors de la mise à jour.')
+    // Son propre email se change depuis le profil, avec le mot de passe actuel
+    alert(
+      messageDuChamp(error, 'currentPassword')
+        ? 'Pour changer votre propre email, passez par votre profil.'
+        : 'Une erreur est survenue lors de la mise à jour.',
+    )
   } finally {
     saving.value = false
   }
@@ -103,6 +110,12 @@ const handleDelete = async () => {
     router.push('/admin/users')
   } catch (error) {
     console.error('Erreur de suppression :', error)
+    // Son propre compte se supprime depuis le profil : l'API le dit
+    const detail =
+      isAxiosError<{ detail?: string }>(error) && error.response?.status === 403
+        ? error.response.data?.detail
+        : undefined
+    alert(detail ?? 'Une erreur est survenue lors de la suppression.')
   }
 }
 

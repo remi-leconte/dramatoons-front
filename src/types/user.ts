@@ -39,6 +39,7 @@ export interface UserUpdatePayload {
   login?: string
   email?: string
   plainPassword?: string
+  currentPassword?: string
 }
 
 export interface LoginPayload {
