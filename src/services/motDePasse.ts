@@ -16,7 +16,7 @@ export function erreurDeLongueur(motDePasse: string): string {
   return ''
 }
 
-/** Refus 429 du mot de passe actuel : ses essais comptent avec ceux de la connexion. */
+/** Message d'un refus 429 du mot de passe actuel. */
 export const TROP_DE_TENTATIVES = 'Trop de tentatives. Réessayez dans une minute.'
 
 interface ReponseDeValidation {
