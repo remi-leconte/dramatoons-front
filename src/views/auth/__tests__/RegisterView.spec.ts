@@ -223,6 +223,20 @@ describe('RegisterView (inscription)', () => {
     expect(vue.get('.alert-error').text()).toBe("Une erreur est survenue lors de l'inscription.")
   })
 
+  it('affiche aussi le message général quand un autre refus accompagne celui d’un champ', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      refus([
+        { propertyPath: 'login', message: 'Ce nom d’utilisateur est déjà utilisé.' },
+        { propertyPath: '', message: 'Refus sans champ.' },
+      ]),
+    )
+
+    const vue = await inscrire('mon secret de lecture')
+
+    expect(vue.get('#username-erreur').text()).toBe('Ce nom d’utilisateur est déjà utilisé.')
+    expect(vue.get('.alert-error').text()).toBe("Une erreur est survenue lors de l'inscription.")
+  })
+
   it('prévient quand le serveur est injoignable', async () => {
     vi.mocked(api.post).mockRejectedValue(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
 

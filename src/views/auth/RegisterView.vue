@@ -75,7 +75,7 @@ import { isAxiosError } from 'axios'
 import { useRouter } from 'vue-router'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
-import { erreurDeLongueur, messageDuChamp } from '@/services/motDePasse'
+import { erreurDeLongueur, messageDuChamp, refusHorsDesChamps } from '@/services/motDePasse'
 
 const router = useRouter()
 const loading = ref(false)
@@ -120,7 +120,8 @@ const handleRegister = async () => {
     loginError.value = messageDuChamp(error, 'login')
     emailError.value = messageDuChamp(error, 'email')
     passwordError.value = messageDuChamp(error, 'plainPassword')
-    if (loginError.value || emailError.value || passwordError.value) return
+    const refusDeChamp = loginError.value || emailError.value || passwordError.value
+    if (refusDeChamp && !refusHorsDesChamps(error, ['login', 'email', 'plainPassword'])) return
 
     if (isAxiosError(error) && error.response) {
       errorMessage.value = "Une erreur est survenue lors de l'inscription."
