@@ -66,23 +66,28 @@ const fetchData = async () => {
 }
 
 const handleUpdate = async () => {
+  // Lus avant l'envoi de la couverture : passé entre-temps à la fiche d'un autre webtoon, le modérateur
+  // enregistrerait sinon ce formulaire-ci (peut-être encore vide) sur l'autre webtoon
+  const id = webtoonId.value
+  const file = selectedFile.value
+  const payload: WebtoonPayload = {
+    title: { ...webtoon.value.title },
+    status: webtoon.value.status,
+    publish: webtoon.value.publish,
+  }
+
   saving.value = true
   try {
-    if (selectedFile.value) {
+    if (file) {
       const formData = new FormData()
-      formData.append('file', selectedFile.value)
-      await api.post(`/webtoons/${webtoonId.value}/cover`, formData, {
+      formData.append('file', file)
+      await api.post(`/webtoons/${id}/cover`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
     }
 
-    const payload: WebtoonPayload = {
-      title: webtoon.value.title,
-      status: webtoon.value.status,
-      publish: webtoon.value.publish,
-    }
-
-    await api.patch(`/webtoons/${webtoonId.value}`, payload)
+    await api.patch(`/webtoons/${id}`, payload)
+    if (id !== webtoonId.value) return
 
     alert('Modifications enregistrées.')
     await fetchData()

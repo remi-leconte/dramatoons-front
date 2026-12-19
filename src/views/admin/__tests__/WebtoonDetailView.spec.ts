@@ -9,7 +9,7 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>() },
+  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>(), post: vi.fn<AppelApi>() },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
 }))
 // Réactive, comme celle de Vue Router : la vue réutilisée doit suivre un changement d'id
@@ -154,5 +154,28 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
 
     expect(vue.text()).toContain('Détail Webtoon #3')
     expect((vue.find('input.app-input-field').element as HTMLInputElement).value).toBe('Webtoon 3')
+  })
+
+  it('enregistre le webtoon de départ quand on change de fiche pendant l’envoi de sa couverture', async () => {
+    simulerApi()
+    vi.stubGlobal('alert', vi.fn<() => void>())
+    let finirEnvoi: (valeur: unknown) => void = () => {}
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (finirEnvoi = resolve)))
+    const vue = await ouvrir()
+
+    vue.getComponent(WebtoonCoverUploader).vm.$emit('file-selected', new File(['x'], 'c.jpg'))
+    await vue.find('form').trigger('submit')
+    route.params.id = '2'
+    await flushPromises()
+    finirEnvoi({ data: {} })
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledWith('/webtoons/1/cover', expect.anything(), expect.anything())
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(api.patch).toHaveBeenCalledWith('/webtoons/1', {
+      title: { title: 'Solo' },
+      status: 'ongoing',
+      publish: true,
+    })
   })
 })
