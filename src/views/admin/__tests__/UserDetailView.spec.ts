@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import UserDetailView from '@/views/admin/UserDetailView.vue'
 
@@ -8,7 +9,12 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>(), post: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>() },
+  default: {
+    get: vi.fn<AppelApi>(),
+    post: vi.fn<AppelApi>(),
+    patch: vi.fn<AppelApi>(),
+    delete: vi.fn<AppelApi>(),
+  },
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '4' } }),
@@ -88,6 +94,43 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
 
     expect(alerte).toHaveBeenLastCalledWith('Modifications enregistrées.')
     expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('renvoie vers le profil quand l’API demande le mot de passe actuel pour son propre email', async () => {
+    const vue = await afficher()
+    vi.mocked(api.patch).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 422,
+        data: {
+          violations: [
+            { propertyPath: 'currentPassword', message: 'Le mot de passe actuel est incorrect.' },
+          ],
+        },
+      } as AxiosResponse),
+    )
+
+    await vue.get('input[type="email"]').setValue('nouveau@dramatoons.test')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledWith('Pour changer votre propre email, passez par votre profil.')
+  })
+
+  it('affiche le message de l’API quand elle refuse la suppression', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const message = 'Pour supprimer votre propre compte, passez par votre profil.'
+    vi.mocked(api.delete).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 403,
+        data: { detail: message },
+      } as AxiosResponse),
+    )
+    const vue = await afficher()
+
+    await vue.get('button.danger').trigger('click')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledWith(message)
   })
 
   it('affiche les suivis du lecteur reçus de l’API', async () => {

@@ -54,6 +54,20 @@
         <hr class="divider" />
 
         <div class="input-group">
+          <label for="currentPassword"
+            >Mot de passe actuel (pour changer d'email ou de mot de passe)</label
+          >
+          <ChampMotDePasse
+            id="currentPassword"
+            v-model="form.currentPassword"
+            autocomplete="current-password"
+            :required="motDePasseActuelExige"
+            :disabled="loading || deleting"
+            :erreur="currentPasswordError"
+          />
+        </div>
+
+        <div class="input-group">
           <label for="newPassword">Nouveau mot de passe (laisser vide pour ne pas changer)</label>
           <ChampMotDePasse
             id="newPassword"
@@ -83,46 +97,57 @@
       </div>
     </div>
 
-    <div v-if="showDeleteModal" class="modal-overlay" @click.self="showDeleteModal = false">
-      <div class="modal-content">
+    <div v-if="showDeleteModal" class="modal-overlay" @click.self="fermerSuppression">
+      <form class="modal-content" @submit.prevent="handleDeleteAccount">
         <h3>Confirmation de suppression</h3>
         <p>
           Êtes-vous sûr de vouloir supprimer votre compte et toute votre progression de lecture ?
           Cette action est irréversible.
         </p>
 
+        <div v-if="deleteError" class="error-alert">
+          {{ deleteError }}
+        </div>
+
+        <div class="input-group">
+          <label for="deletePassword">Mot de passe actuel</label>
+          <ChampMotDePasse
+            id="deletePassword"
+            v-model="deletePassword"
+            autocomplete="current-password"
+            required
+            :disabled="deleting"
+            :erreur="deletePasswordError"
+          />
+        </div>
+
         <div class="modal-actions">
           <button
             type="button"
             class="btn-secondary"
             :disabled="deleting"
-            @click="showDeleteModal = false"
+            @click="fermerSuppression"
           >
             Non, annuler
           </button>
-          <button
-            type="button"
-            class="btn-danger"
-            :disabled="deleting"
-            @click="handleDeleteAccount"
-          >
+          <button type="submit" class="btn-danger" :disabled="deleting">
             {{ deleting ? 'Suppression...' : 'Oui, supprimer' }}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { User, UserUpdatePayload } from '@/types'
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
-import { erreurDeLongueur, messageDuChamp } from '@/services/motDePasse'
+import { erreurDeLongueur, messageDuChamp, TROP_DE_TENTATIVES } from '@/services/motDePasse'
 
 interface ProfileForm {
   id?: number
@@ -130,6 +155,7 @@ interface ProfileForm {
   email: string
   verified: boolean
   newPassword: string
+  currentPassword: string
 }
 
 const authStore = useAuthStore()
@@ -141,7 +167,13 @@ const showDeleteModal = ref(false)
 const sendingVerification = ref(false)
 const errorMessage = ref('')
 const passwordError = ref('')
+const currentPasswordError = ref('')
 const infoMessage = ref('')
+const deletePassword = ref('')
+const deletePasswordError = ref('')
+const deleteError = ref('')
+// Email enregistré : le changer demande le mot de passe actuel
+const emailEnregistre = ref('')
 
 const form = ref<ProfileForm>({
   id: undefined,
@@ -149,7 +181,12 @@ const form = ref<ProfileForm>({
   email: '',
   verified: false,
   newPassword: '',
+  currentPassword: '',
 })
+
+const motDePasseActuelExige = computed(
+  () => form.value.newPassword !== '' || form.value.email !== emailEnregistre.value,
+)
 
 onMounted(async () => {
   if (!authStore.userId) return
@@ -160,6 +197,7 @@ onMounted(async () => {
     form.value.id = data.id
     form.value.login = data.login
     form.value.email = data.email
+    emailEnregistre.value = data.email
     form.value.verified = data.verified ?? false
   } catch (error) {
     if (isAxiosError(error) && error.response) {
@@ -175,6 +213,7 @@ const handleUpdateProfile = async () => {
 
   errorMessage.value = ''
   infoMessage.value = ''
+  currentPasswordError.value = ''
   passwordError.value = form.value.newPassword ? erreurDeLongueur(form.value.newPassword) : ''
   if (passwordError.value) return
 
@@ -190,6 +229,10 @@ const handleUpdateProfile = async () => {
       payload.plainPassword = form.value.newPassword
     }
 
+    if (motDePasseActuelExige.value) {
+      payload.currentPassword = form.value.currentPassword
+    }
+
     const loginChanged = authStore.login !== form.value.login
     const passwordChanged = 'plainPassword' in payload
 
@@ -198,6 +241,7 @@ const handleUpdateProfile = async () => {
     form.value.verified = data.verified ?? false
     form.value.login = data.login
     form.value.email = data.email
+    emailEnregistre.value = data.email
 
     // Un nouveau mot de passe ou un nouveau login coupe la session côté API, celle-ci comprise
     if (passwordChanged) {
@@ -209,13 +253,17 @@ const handleUpdateProfile = async () => {
     } else {
       infoMessage.value = 'Profil mis à jour avec succès !'
       form.value.newPassword = ''
+      form.value.currentPassword = ''
     }
   } catch (error) {
     passwordError.value = messageDuChamp(error, 'plainPassword')
+    currentPasswordError.value = messageDuChamp(error, 'currentPassword')
     // Limite acceptée : un autre champ refusé dans la même réponse n'apparaît qu'au renvoi suivant (front#222)
-    if (passwordError.value) return
+    if (passwordError.value || currentPasswordError.value) return
 
-    if (isAxiosError(error) && error.response) {
+    if (isAxiosError(error) && error.response?.status === 429) {
+      errorMessage.value = TROP_DE_TENTATIVES
+    } else if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue lors de la mise à jour.'
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
@@ -247,19 +295,36 @@ const handleResendVerification = async () => {
   }
 }
 
+const fermerSuppression = () => {
+  showDeleteModal.value = false
+  deletePassword.value = ''
+  deletePasswordError.value = ''
+  deleteError.value = ''
+}
+
 const handleDeleteAccount = async () => {
   if (!form.value.id) return
 
   deleting.value = true
   errorMessage.value = ''
+  deletePasswordError.value = ''
+  deleteError.value = ''
 
   try {
-    await api.delete(`/users/${form.value.id}`)
+    await api.post(`/users/${form.value.id}/suppression`, { currentPassword: deletePassword.value })
     showDeleteModal.value = false
     authStore.clear()
     router.push('/')
   } catch (error) {
-    showDeleteModal.value = false
+    // Mot de passe refusé : la fenêtre reste ouverte pour le corriger
+    deletePasswordError.value = messageDuChamp(error, 'currentPassword')
+    if (deletePasswordError.value) return
+    if (isAxiosError(error) && error.response?.status === 429) {
+      deleteError.value = TROP_DE_TENTATIVES
+      return
+    }
+
+    fermerSuppression()
     if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Erreur lors de la suppression du compte.'
     } else {
