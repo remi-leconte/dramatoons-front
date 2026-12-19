@@ -132,8 +132,8 @@ onMounted(() => fetchData())
     <template v-else>
       <form @submit.prevent="handleUpdate" class="detail-form">
         <div class="field">
-          <label>Login :</label>
-          <input v-model="user.login" class="app-input-field" required />
+          <label for="login">Login :</label>
+          <input id="login" v-model="user.login" class="app-input-field" required />
         </div>
         <div class="field">
           <label>Email :</label>

@@ -97,7 +97,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
   })
 
   it.each([
-    ['login', 'input:not([type])', 'nouveau-login'],
+    ['login', '#login', 'nouveau-login'],
     ['email', 'input[type="email"]', 'nouveau@dramatoons.test'],
   ])(
     'renvoie vers le profil quand l’API demande le mot de passe actuel pour son propre %s',
