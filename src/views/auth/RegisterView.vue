@@ -22,7 +22,10 @@
             placeholder="Votre pseudo"
             required
             :disabled="loading"
+            :aria-invalid="loginError ? 'true' : undefined"
+            :aria-describedby="loginError ? 'username-erreur' : undefined"
           />
+          <p v-if="loginError" id="username-erreur" class="erreur">{{ loginError }}</p>
         </div>
 
         <div class="input-group">
@@ -35,7 +38,10 @@
             placeholder="votre@email.com"
             required
             :disabled="loading"
+            :aria-invalid="emailError ? 'true' : undefined"
+            :aria-describedby="emailError ? 'email-erreur' : undefined"
           />
+          <p v-if="emailError" id="email-erreur" class="erreur">{{ emailError }}</p>
         </div>
 
         <div class="input-group">
@@ -75,12 +81,9 @@ const router = useRouter()
 const loading = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const loginError = ref('')
+const emailError = ref('')
 const passwordError = ref('')
-
-interface ApiErrorResponse {
-  'hydra:description'?: string
-  message?: string
-}
 
 interface RegisterForm {
   username: string
@@ -97,6 +100,8 @@ const form = ref<RegisterForm>({
 const handleRegister = async () => {
   errorMessage.value = ''
   successMessage.value = ''
+  loginError.value = ''
+  emailError.value = ''
   passwordError.value = erreurDeLongueur(form.value.password)
   if (passwordError.value) return
 
@@ -112,15 +117,13 @@ const handleRegister = async () => {
     await api.post<User>('/users', payload)
     router.push({ path: '/login', query: { status: 'registered' } })
   } catch (error) {
+    loginError.value = messageDuChamp(error, 'login')
+    emailError.value = messageDuChamp(error, 'email')
     passwordError.value = messageDuChamp(error, 'plainPassword')
-    // Limite acceptée : un autre champ refusé dans la même réponse n'apparaît qu'au renvoi suivant (front#222)
-    if (passwordError.value) return
+    if (loginError.value || emailError.value || passwordError.value) return
 
-    if (isAxiosError<ApiErrorResponse>(error) && error.response) {
-      errorMessage.value =
-        error.response.data['hydra:description'] ||
-        error.response.data.message ||
-        "Une erreur est survenue lors de l'inscription."
+    if (isAxiosError(error) && error.response) {
+      errorMessage.value = "Une erreur est survenue lors de l'inscription."
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
     }
@@ -189,6 +192,17 @@ const handleRegister = async () => {
 .input-group input:focus {
   outline: none;
   border-color: #e50914;
+}
+
+.input-group input[aria-invalid='true'] {
+  border-color: #e50914;
+}
+
+.erreur {
+  margin: 6px 0 0 2px;
+  color: #e50914;
+  font-size: 0.85rem;
+  text-align: left;
 }
 
 .full-width {
