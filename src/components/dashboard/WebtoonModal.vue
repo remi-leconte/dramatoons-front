@@ -345,6 +345,8 @@ const saveNow = () => {
   currentSave = save
 }
 
+// Limite acceptée : seule la sauvegarde automatique (suivi, titre principal, statut) est attendue ; un envoi de
+// couverture ou de titre secondaire encore en cours peut manquer dans la fiche, et son échec n'est pas affiché
 const openAdministration = async () => {
   const id = localWebtoon.value?.id
   if (!id) return
@@ -360,7 +362,9 @@ const openAdministration = async () => {
     if (errorMessage.value) return
   }
 
-  await router.push({ name: 'admin-webtoon-detail', params: { id } })
+  // Navigation refusée (session impossible à charger) : le modérateur reste sur sa page, la fenêtre aussi
+  const failure = await router.push({ name: 'admin-webtoon-detail', params: { id } })
+  if (failure) return
   // Ouverte depuis la recherche du bandeau, la fenêtre est hors de la page quittée : elle resterait affichée
   emit('close')
 }

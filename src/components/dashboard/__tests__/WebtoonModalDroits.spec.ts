@@ -21,7 +21,7 @@ vi.mock('@/composables/dashboard/useWebtoonProgress', async (original) => ({
   saveProgress: vi.fn<AppelApi>(),
   confirmLeavingUnpublished: () => true,
 }))
-const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => Promise<void>>() }))
+const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => Promise<unknown>>() }))
 vi.mock('vue-router', () => ({ useRouter: () => router }))
 
 const CREATEUR = 7
@@ -266,6 +266,18 @@ describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
     expect(router.push).toHaveBeenCalledWith({ name: 'admin-webtoon-detail', params: { id: 1 } })
     // La recherche du bandeau n'est pas démontée par la navigation : seule la fenêtre peut demander sa fermeture
     expect(vue.emitted('close')).toHaveLength(1)
+  })
+
+  it('reste ouverte si la navigation vers l’administration est refusée', async () => {
+    // Échec de navigation renvoyé par Vue Router quand une garde arrête la navigation
+    router.push.mockResolvedValue({ type: 4 })
+    const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
+
+    await boutonAdministrer(vue)!.trigger('click')
+    await flushPromises()
+
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(vue.emitted('close')).toBeUndefined()
   })
 
   it('enregistre aussitôt un changement en attente avant d’ouvrir l’administration', async () => {
