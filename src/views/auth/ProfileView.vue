@@ -3,6 +3,10 @@
     <div class="auth-card profile-card">
       <h2>Mon Profil</h2>
 
+      <div v-if="emailAValider" class="error-alert">
+        Vous devez valider votre adresse email pour effectuer cette action.
+      </div>
+
       <div v-if="infoMessage" class="alert-success">
         {{ infoMessage }}
       </div>
@@ -143,7 +147,7 @@
 import type { User, UserUpdatePayload } from '@/types'
 import { computed, ref, onMounted } from 'vue'
 import { isAxiosError } from 'axios'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
@@ -161,6 +165,7 @@ interface ProfileForm {
 
 const authStore = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
 const loading = ref(false)
 const deleting = ref(false)
@@ -185,6 +190,17 @@ const form = ref<ProfileForm>({
   currentPassword: '',
 })
 
+// Arrivée depuis une action refusée faute d'email validé ; rien si l'adresse l'est déjà (onglet resté ouvert pendant la validation)
+const emailAValider = computed(
+  () =>
+    route.query.raison === 'email-a-valider' && form.value.id !== undefined && !form.value.verified,
+)
+
+// Le compte gardé en mémoire ignore une validation faite depuis son ouverture
+const retenirEtatEmail = (verified: boolean) => {
+  if (authStore.user) authStore.setUser({ ...authStore.user, verified })
+}
+
 const motDePasseActuelExige = computed(
   () =>
     form.value.newPassword !== '' ||
@@ -203,6 +219,7 @@ onMounted(async () => {
     form.value.email = data.email
     emailEnregistre.value = data.email
     form.value.verified = data.verified ?? false
+    retenirEtatEmail(form.value.verified)
   } catch (error) {
     if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue lors de la récupération du profil.'
@@ -243,6 +260,7 @@ const handleUpdateProfile = async () => {
     const { data } = await api.patch<User>(`/users/${form.value.id}`, payload)
 
     form.value.verified = data.verified ?? false
+    retenirEtatEmail(form.value.verified)
     form.value.login = data.login
     form.value.email = data.email
     emailEnregistre.value = data.email

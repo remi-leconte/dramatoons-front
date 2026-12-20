@@ -8,6 +8,7 @@ interface MeResponse {
   id: number
   username: string
   roles: string[]
+  verified: boolean
 }
 
 // Laissées par l'ancienne session, qui gardait ses jetons dans le navigateur : un jeton oublié resterait lisible par un script.
@@ -24,6 +25,7 @@ export const useAuthStore = defineStore('auth', () => {
   const roles = computed(() => user.value?.roles ?? [])
   const isAdmin = computed(() => roles.value.includes('ROLE_ADMIN'))
   const isModo = computed(() => isAdmin.value || roles.value.includes('ROLE_MODO'))
+  const emailValide = computed(() => user.value?.verified === true)
 
   function setUser(newUser: SessionUser) {
     user.value = newUser
@@ -40,7 +42,12 @@ export const useAuthStore = defineStore('auth', () => {
     chargement = api
       .get<MeResponse>('/me', { headers: { Accept: 'application/json' } })
       .then(({ data }) => {
-        user.value = { id: data.id, login: data.username, roles: data.roles }
+        user.value = {
+          id: data.id,
+          login: data.username,
+          roles: data.roles,
+          verified: data.verified,
+        }
       })
       .catch((error: unknown) => {
         // Une panne ne dit pas si la session est finie : la prochaine navigation redemandera
@@ -52,6 +59,12 @@ export const useAuthStore = defineStore('auth', () => {
       })
 
     return chargement
+  }
+
+  // Après une validation de l'email, que le compte gardé en mémoire ignore
+  function reloadSession(): Promise<void> {
+    chargement = null
+    return loadSession()
   }
 
   // Seule l'API efface le cookie : sans réponse, l'utilisateur est encore connecté
@@ -68,9 +81,11 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isAdmin,
     isModo,
+    emailValide,
     setUser,
     clear,
     loadSession,
+    reloadSession,
     logout,
   }
 })

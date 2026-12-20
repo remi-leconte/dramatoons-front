@@ -13,7 +13,8 @@ const router = { push: vi.fn<(destination: unknown) => void>() }
 vi.mock('@/services/api', () => ({
   default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>(), post: vi.fn<AppelApi>() },
 }))
-vi.mock('vue-router', () => ({ useRouter: () => router }))
+const route = { query: {} as Record<string, unknown> }
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => router }))
 
 const PROFIL = { id: 12, login: 'lecteur', email: 'lecteur@dramatoons.test', verified: true }
 const ACTUEL = 'mot de passe actuel'
@@ -31,10 +32,15 @@ const MOT_DE_PASSE_ACTUEL_INCORRECT = refus(422, {
   ],
 })
 
-async function ouvrir() {
-  vi.mocked(api.get).mockResolvedValue({ data: PROFIL })
-  vi.mocked(api.patch).mockResolvedValue({ data: PROFIL })
-  useAuthStore().setUser({ id: PROFIL.id, login: PROFIL.login, roles: ['ROLE_USER'] })
+async function ouvrir(profil = PROFIL, enMemoire = true) {
+  vi.mocked(api.get).mockResolvedValue({ data: profil })
+  vi.mocked(api.patch).mockResolvedValue({ data: profil })
+  useAuthStore().setUser({
+    id: PROFIL.id,
+    login: PROFIL.login,
+    roles: ['ROLE_USER'],
+    verified: enMemoire,
+  })
   const vue = mount(ProfileView, { global: { stubs: { RouterLink: true } } })
   await flushPromises()
   return vue
@@ -44,6 +50,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
   setActivePinia(createPinia())
+  route.query = {}
 })
 
 describe('ProfileView (modification du profil)', () => {
@@ -373,5 +380,64 @@ describe('ProfileView (modification du profil)', () => {
       'Trop de tentatives. Réessayez dans une minute.',
     )
     expect(useAuthStore().userId).toBe(12)
+  })
+})
+
+describe('ProfileView (arrivée depuis une action qui demande un email validé)', () => {
+  const MESSAGE = 'Vous devez valider votre adresse email pour effectuer cette action.'
+  const NON_VALIDE = { ...PROFIL, verified: false }
+
+  it('affiche le message quand l’email n’est pas validé, à côté du bouton qui redemande le lien', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(NON_VALIDE, false)
+
+    expect(vue.text()).toContain(MESSAGE)
+    expect(vue.text()).toContain('Renvoyer le lien de validation')
+  })
+
+  it('n’affiche pas le message quand le profil ne peut pas être lu, et ne change pas l’état retenu', async () => {
+    route.query = { raison: 'email-a-valider' }
+    vi.mocked(api.get).mockRejectedValue(refus(500, {}))
+    useAuthStore().setUser({
+      id: PROFIL.id,
+      login: PROFIL.login,
+      roles: ['ROLE_USER'],
+      verified: false,
+    })
+
+    const vue = mount(ProfileView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    expect(vue.text()).toContain('Une erreur est survenue lors de la récupération du profil.')
+    expect(vue.text()).not.toContain(MESSAGE)
+    expect(useAuthStore().emailValide).toBe(false)
+  })
+
+  it('n’affiche pas le message sans cette raison dans l’adresse', async () => {
+    expect((await ouvrir(NON_VALIDE, false)).text()).not.toContain(MESSAGE)
+  })
+
+  it('validé depuis l’ouverture de l’onglet : n’affiche pas le message, et le site retient que l’email est validé', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(PROFIL, false)
+
+    expect(vue.text()).not.toContain(MESSAGE)
+    expect(useAuthStore().emailValide).toBe(true)
+  })
+
+  it('retient qu’une nouvelle adresse n’est pas validée, après un changement d’email', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { ...NON_VALIDE, email: 'nouvelle@dramatoons.test' },
+    })
+
+    await vue.get('#email').setValue('nouvelle@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(useAuthStore().emailValide).toBe(false)
   })
 })

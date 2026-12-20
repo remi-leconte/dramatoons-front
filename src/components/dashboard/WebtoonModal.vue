@@ -7,6 +7,7 @@ import { ref, computed, watch, nextTick, type PropType } from 'vue'
 import { NavigationFailureType, isNavigationFailure, useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { useAuthStore } from '../../stores/auth.ts'
+import { useEmailValide } from '@/composables/useEmailValide'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
 import {
   saveProgress,
@@ -73,6 +74,24 @@ const canEdit = computed(() => !isEditMode.value || localWebtoon.value?.canEdit 
 const canDelete = computed(() => isEditMode.value && canEdit.value)
 const canAdminister = computed(() => isModo.value && !!localWebtoon.value?.id)
 
+const { exigerEmailValide } = useEmailValide()
+// Les commandes de modification restent affichées sans email validé, mais mènent au profil
+const emailAValider = computed(() => isEditMode.value && canEdit.value && !authStore.emailValide)
+const redirigerSiEmailAValider = (): boolean => {
+  if (!emailAValider.value) return false
+  exigerEmailValide()
+  // Ouverte depuis la recherche du bandeau, la fenêtre est hors de la page quittée : elle resterait affichée
+  emit('close')
+  return true
+}
+// Pour les commandes qui agissent dès le clic (case à cocher, choix d'un fichier)
+const bloquerSansEmailValide = (event: Event) => {
+  if (!emailAValider.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  redirigerSiEmailAValider()
+}
+
 watch(
   () => props.webtoon,
   (newWebtoon) => {
@@ -102,6 +121,7 @@ watch(
 )
 
 const startEditingTitle = () => {
+  if (redirigerSiEmailAValider()) return
   isEditingTitle.value = true
   nextTick(() => {
     titleInputRef.value?.focus()
@@ -109,6 +129,7 @@ const startEditingTitle = () => {
 }
 
 const startAddingSecondaryTitle = () => {
+  if (redirigerSiEmailAValider()) return
   isAddingSecondaryTitle.value = true
   nextTick(() => {
     addSecondaryInputRef.value?.focus()
@@ -159,6 +180,7 @@ const addSecondaryTitle = async () => {
 
 // Édition d'un titre secondaire
 const startEditingSecondary = (st: WebtoonTitle) => {
+  if (redirigerSiEmailAValider()) return
   if (!st.id) return
   editingSecondaryId.value = st.id
   editingSecondaryText.value = st.title
@@ -185,7 +207,7 @@ const saveSecondaryTitle = async (st: WebtoonTitle) => {
 
 // Suppression d'un titre secondaire
 const removeSecondaryTitle = async (index: number, st: WebtoonTitle) => {
-  if (!localWebtoon.value) return
+  if (!localWebtoon.value || redirigerSiEmailAValider()) return
 
   if (!Array.isArray(localWebtoon.value.secondaryTitles)) {
     localWebtoon.value.secondaryTitles = localWebtoon.value.secondaryTitles
@@ -393,6 +415,7 @@ const handleCoverSelected = async (file: File) => {
 }
 
 const deleteWebtoon = async () => {
+  if (redirigerSiEmailAValider()) return
   if (!confirm('Êtes-vous sûr de vouloir supprimer ce webtoon ? Cette action est irréversible.'))
     return
 
@@ -432,6 +455,7 @@ const deleteWebtoon = async () => {
           :image-url="bannerUrl"
           :title="localWebtoon.title.title"
           :is-editable="canEdit"
+          @click.capture="bloquerSansEmailValide"
           @file-selected="handleCoverSelected"
         />
 
@@ -561,7 +585,7 @@ const deleteWebtoon = async () => {
                 ></span>
                 Série terminée
               </span>
-              <label v-if="canEdit" class="switch">
+              <label v-if="canEdit" class="switch" @click.capture="bloquerSansEmailValide">
                 <input
                   type="checkbox"
                   :checked="localWebtoon?.status === 'completed'"

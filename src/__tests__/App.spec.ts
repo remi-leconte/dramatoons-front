@@ -21,7 +21,7 @@ beforeEach(() => {
 })
 
 function afficherConnecte() {
-  useAuthStore().setUser({ id: 7, login: 'lecteur', roles: ['ROLE_USER'] })
+  useAuthStore().setUser({ id: 7, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
   return mount(App, {
     global: {
       stubs: { RouterLink: true, RouterView: true, HeaderSearch: true, WebtoonModal: true },

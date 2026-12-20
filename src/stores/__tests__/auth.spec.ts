@@ -16,6 +16,7 @@ const ME = {
   email: 'lecteur@dramatoons.test',
   total: 3,
   roles: ['ROLE_MODO', 'ROLE_USER'],
+  verified: false,
 }
 
 const refus = () =>
@@ -44,6 +45,22 @@ describe('auth (session du site, gardée par le navigateur dans un cookie)', () 
     expect(auth.login).toBe('lecteur')
     expect(auth.isModo).toBe(true)
     expect(auth.isAdmin).toBe(false)
+  })
+
+  it("retient si l'email est validé, et le relit à l'API sur demande, après une validation", async () => {
+    vi.mocked(api.get)
+      .mockResolvedValueOnce({ data: ME })
+      .mockResolvedValueOnce({ data: { ...ME, verified: true } })
+    const auth = useAuthStore()
+
+    await auth.loadSession()
+    expect(auth.emailValide).toBe(false)
+
+    await auth.reloadSession()
+
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(auth.emailValide).toBe(true)
+    expect(auth.isModo).toBe(true)
   })
 
   it("n'est pas connecté quand l'API refuse la session", async () => {
@@ -81,7 +98,7 @@ describe('auth (session du site, gardée par le navigateur dans un cookie)', () 
   it("déconnecte par l'API, qui seule peut effacer le cookie de session", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: null })
     const auth = useAuthStore()
-    auth.setUser({ id: 7, login: 'lecteur', roles: ['ROLE_USER'] })
+    auth.setUser({ id: 7, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
 
     await auth.logout()
 
@@ -92,7 +109,7 @@ describe('auth (session du site, gardée par le navigateur dans un cookie)', () 
   it("reste connecté si l'API ne répond pas à la déconnexion, puisque le cookie n'est pas effacé", async () => {
     vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
     const auth = useAuthStore()
-    auth.setUser({ id: 7, login: 'lecteur', roles: ['ROLE_USER'] })
+    auth.setUser({ id: 7, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
 
     await expect(auth.logout()).rejects.toThrow('Network Error')
 

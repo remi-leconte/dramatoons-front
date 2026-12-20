@@ -10,7 +10,7 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 const route = { query: {} as Record<string, unknown> }
 const router = { push: vi.fn<(destination: unknown) => void>() }
 
-vi.mock('@/services/api', () => ({ default: { post: vi.fn<AppelApi>() } }))
+vi.mock('@/services/api', () => ({ default: { get: vi.fn<AppelApi>(), post: vi.fn<AppelApi>() } }))
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => router }))
 
 const LIEN = { expires: '1796256000', id: '12', signature: 'abc-_123=', token: 'xyz+/=' }
@@ -56,13 +56,38 @@ describe("VerifyView (lien de vérification de l'email)", () => {
 
   it('confirme la vérification sur la page à un utilisateur connecté, au lieu de le mener à la connexion', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: null })
-    useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'] })
+    useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
 
     const vue = await ouvrir(LIEN)
 
     expect(router.push).not.toHaveBeenCalled()
     expect(vue.text()).toContain('Votre adresse email est vérifiée.')
     expect(vue.html()).toContain('to="/profile"')
+  })
+
+  it('relit la session d’un utilisateur connecté, pour que la validation compte sans se reconnecter', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    vi.mocked(api.get).mockResolvedValue({
+      data: { id: 1, username: 'lecteur', roles: ['ROLE_USER'], verified: true },
+    })
+    useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified: false })
+
+    await ouvrir(LIEN)
+
+    expect(api.get).toHaveBeenCalledExactlyOnceWith('/me', expect.anything())
+    expect(useAuthStore().emailValide).toBe(true)
+  })
+
+  it('confirme quand même la vérification si la session ne peut pas être relue, sans déconnecter', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    vi.mocked(api.get).mockRejectedValue(new Error('Network Error'))
+    useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified: false })
+
+    const vue = await ouvrir(LIEN)
+
+    expect(vue.text()).toContain('Votre adresse email est vérifiée.')
+    expect(useAuthStore().isAuthenticated).toBe(true)
+    expect(useAuthStore().emailValide).toBe(false)
   })
 
   it.each(Object.keys(LIEN))(
@@ -82,7 +107,7 @@ describe("VerifyView (lien de vérification de l'email)", () => {
     "signale à un utilisateur connecté un lien refusé par l'API (%i) et l'envoie redemander un lien depuis son profil",
     async (statut) => {
       vi.mocked(api.post).mockRejectedValue(refusParLApi(statut))
-      useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'] })
+      useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
 
       const vue = await ouvrir(LIEN)
 

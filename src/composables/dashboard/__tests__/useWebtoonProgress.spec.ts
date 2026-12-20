@@ -34,7 +34,12 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.unstubAllGlobals()
   setActivePinia(createPinia())
-  useAuthStore().setUser({ id: UTILISATEUR, login: 'lecteur', roles: ['ROLE_USER'] })
+  useAuthStore().setUser({
+    id: UTILISATEUR,
+    login: 'lecteur',
+    roles: ['ROLE_USER'],
+    verified: true,
+  })
 })
 
 describe('saveProgress', () => {

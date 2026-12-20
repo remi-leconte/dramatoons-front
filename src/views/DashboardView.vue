@@ -5,6 +5,7 @@ import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { useEmailValide } from '../composables/useEmailValide'
 
 import { useWebtoonSearch } from '../composables/dashboard/useWebtoonSearch.ts'
 import { useWebtoonProgress } from '../composables/dashboard/useWebtoonProgress.ts'
@@ -85,6 +86,12 @@ const openModal = (webtoon: Webtoon | null = null) => {
   selectedWebtoon.value = webtoon
   isModalOpen.value = true
   lockScroll()
+}
+
+const { exigerEmailValide } = useEmailValide()
+
+const openCreateModal = () => {
+  if (exigerEmailValide()) openModal(null)
 }
 
 const closeModal = () => {
@@ -168,7 +175,7 @@ onUnmounted(() => {
       :is-admin="authStore.isAdmin"
       :is-modo="authStore.isModo"
       @select-tab="selectTab"
-      @open-create-modal="openModal(null)"
+      @open-create-modal="openCreateModal"
     />
 
     <DashboardFilterBar
