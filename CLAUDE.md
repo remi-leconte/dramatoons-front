@@ -33,9 +33,10 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
   - `validation.ts` : `messageDuChamp()`, le message d'un refus 422 de l'API pour un champ, affiché sous ce champ (mot de passe fuité, mot de passe actuel incorrect, nom d'utilisateur ou email refusé à l'inscription) ; `refusHorsDesChamps()`, vrai si cette réponse refuse aussi autre chose que les champs donnés (message général) ;
   - `scrollLock.ts` : `lockScroll()`, `unlockScroll()`, pour figer la page derrière la fenêtre d'un webtoon ;
   - `reloadOnUpdate.ts` : recharge l'application quand un onglet resté ouvert réclame des fichiers d'une version retirée.
-- `src/stores/auth.ts` : la session est un cookie `httpOnly` de l'API, que la page ne lit pas ; le store ne garde en mémoire que le compte connecté (`user` : `id`, `login`, `roles`), demandé une fois à `GET /me` par `loadSession()` (garde du routeur, au premier affichage ; seul un 401 vaut « pas connecté » : sur une panne, la garde prévient, n'ouvre pas une page réservée et redemande à la navigation suivante), donné par `POST /session/login` (`setUser()`), oublié par `clear()`. `logout()` passe par `POST /session/logout` (seule l'API efface le cookie) et laisse remonter toute erreur (panne ou réponse en erreur) sans déconnecter. Aucun jeton dans `localStorage` : `loadSession()` efface ceux de l'ancienne session. `isAuthenticated`, `isAdmin`, `isModo` (modérateur ou administrateur).
+- `src/stores/auth.ts` : la session est un cookie `httpOnly` de l'API, que la page ne lit pas ; le store ne garde en mémoire que le compte connecté (`user` : `id`, `login`, `roles`, `verified`), demandé une fois à `GET /me` par `loadSession()` (garde du routeur, au premier affichage ; seul un 401 vaut « pas connecté » : sur une panne, la garde prévient, n'ouvre pas une page réservée et redemande à la navigation suivante), redemandé par `reloadSession()` après une validation de l'email, donné par `POST /session/login` (`setUser()`), oublié par `clear()`. `logout()` passe par `POST /session/logout` (seule l'API efface le cookie) et laisse remonter toute erreur (panne ou réponse en erreur) sans déconnecter. Aucun jeton dans `localStorage` : `loadSession()` efface ceux de l'ancienne session. `isAuthenticated`, `isAdmin`, `isModo` (modérateur ou administrateur), `emailValide` (lu aussi par le profil, qui le met à jour).
 - `src/router/index.ts` : routes et leurs `meta` (`requiresAuth`, `guestOnly`, `roles`). Toute page s'ouvre en haut, même avec Précédent, sauf un lien vers une section (`#retrait`).
 - `src/types/` : `Webtoon`, `WebtoonTitle`, `Progress` (= WebtoonUser), `User`, `HydraCollection`.
+- `src/composables/useEmailValide.ts` : `exigerEmailValide()`, qui envoie vers le profil (`PROFIL_EMAIL_A_VALIDER`, avec la raison, que le profil affiche) un compte sans email validé : création d'un webtoon, commandes de modification et de suppression de `WebtoonModal` (affichées quand même), administration (garde du routeur).
 - `src/composables/dashboard/` :
   - `useWebtoonSearch` : onglet, filtres et tri, mémorisés dans `localStorage` (`dramatoons_search_prefs`). Le premier tri garde la clé `added` dans les deux onglets : « Modification » de la bibliothèque envoie `sortBy=user_updated`, « Dernier ajout » du catalogue `added`. La liste n'est pas retriée après une modification de suivi ;
   - `useWebtoonProgress` : `saveProgress()` (aussi utilisée par `WebtoonModal`) : `POST` si le suivi n'existe pas, sinon `PATCH`, et `DELETE` s'il devient vide (`isEmptyProgress()`), car l'API refuse un suivi vide.
@@ -52,9 +53,9 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 | --- | --- |
 | `/` | `DashboardView` si connecté (onglets `bibliotheque` et `catalogue`), sinon `LandingView` |
 | `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|verified\|modifiedLogin\|modifiedPassword\|resetPassword` affiche un message |
-| `/verify`, `/profile` | Validation de l'email ; profil (connexion requise) |
-| `/admin/users[/:id]` | `ROLE_ADMIN` |
-| `/admin/webtoons[/:id]` | `ROLE_MODO` ou `ROLE_ADMIN` (le lien vers la fiche d'un lecteur n'est affiché qu'à l'admin) |
+| `/verify`, `/profile` | Validation de l'email ; profil (connexion requise ; `?raison=email-a-valider` affiche pourquoi on y arrive) |
+| `/admin/users[/:id]` | `ROLE_ADMIN`, avec email validé (sinon le profil) |
+| `/admin/webtoons[/:id]` | `ROLE_MODO` ou `ROLE_ADMIN`, avec email validé (sinon le profil ; le lien vers la fiche d'un lecteur n'est affiché qu'à l'admin) |
 | `/privacy`, `/mentions-legales`, `/install-tutorial` | Pages statiques, liées depuis le pied de page (et la FAQ de l'accueil pour `#retrait`) |
 
 ## Conventions d'appel à l'API

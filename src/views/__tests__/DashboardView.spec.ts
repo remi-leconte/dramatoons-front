@@ -14,9 +14,10 @@ vi.mock('@/services/api', () => ({
   default: { get: vi.fn<AppelApi>() },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
 }))
+const push = vi.hoisted(() => vi.fn<(destination: unknown) => void>())
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
-  useRouter: () => ({ push: vi.fn<() => void>() }),
+  useRouter: () => ({ push }),
 }))
 
 const scrollTo = vi.fn<(x: number, y: number) => void>()
@@ -31,8 +32,8 @@ function appelsWebtoons() {
   return appels.map(([url]) => String(url)).filter((url) => url.startsWith('/webtoons'))
 }
 
-async function afficher() {
-  useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'] })
+async function afficher(verified = true) {
+  useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified })
   const vue = mount(DashboardView, {
     global: { stubs: { RouterLink: true, WebtoonModal: true } },
   })
@@ -121,5 +122,28 @@ describe('DashboardView (chargement des pages suivantes)', () => {
 
     expect(appelsWebtoons()).toHaveLength(1)
     expect(vue.findAllComponents(WebtoonCard)).toHaveLength(1)
+  })
+})
+
+describe('DashboardView (bouton de création et email validé)', () => {
+  it('avec un email validé, ouvre la fenêtre de création', async () => {
+    const vue = await afficher()
+
+    await vue.get('.btn-create').trigger('click')
+
+    expect(vue.findComponent(WebtoonModal).exists()).toBe(true)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('sans email validé, mène au profil avec la raison, sans ouvrir la fenêtre', async () => {
+    const vue = await afficher(false)
+
+    await vue.get('.btn-create').trigger('click')
+
+    expect(push).toHaveBeenCalledExactlyOnceWith({
+      name: 'profile',
+      query: { raison: 'email-a-valider' },
+    })
+    expect(vue.findComponent(WebtoonModal).exists()).toBe(false)
   })
 })

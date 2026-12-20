@@ -63,8 +63,13 @@ function webtoon(champs: Partial<Webtoon>): Webtoon {
   } as Webtoon
 }
 
-function afficher(contenu: Webtoon | null, utilisateur = CREATEUR, roles = ['ROLE_USER']) {
-  useAuthStore().setUser({ id: utilisateur, login: 'lecteur', roles })
+function afficher(
+  contenu: Webtoon | null,
+  utilisateur = CREATEUR,
+  roles = ['ROLE_USER'],
+  verified = true,
+) {
+  useAuthStore().setUser({ id: utilisateur, login: 'lecteur', roles, verified })
   return mount(WebtoonModal, { props: { webtoon: contenu } })
 }
 
@@ -356,5 +361,109 @@ describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
     await boutonAdministrer(vue)!.trigger('click')
     await flushPromises()
     expect(router.push).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('WebtoonModal (email non validé : les commandes de modification mènent au profil)', () => {
+  const PROFIL = { name: 'profile', query: { raison: 'email-a-valider' } }
+  const sansEmailValide = () => afficher(webtoon({ canEdit: true }), CREATEUR, ['ROLE_USER'], false)
+
+  function renvoyeAuProfil(vue: Fenetre) {
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(PROFIL)
+    expect(vue.emitted('close')).toHaveLength(1)
+  }
+
+  it('les commandes restent affichées', () => {
+    expect(modifiable(sansEmailValide())).toEqual(TOUT)
+  })
+
+  it('« Modifier » le titre mène au profil, sans ouvrir le champ', async () => {
+    const vue = sansEmailValide()
+
+    await vue.get('.btn-edit-title').trigger('click')
+
+    renvoyeAuProfil(vue)
+    expect(vue.find('#webtoon-title').exists()).toBe(false)
+  })
+
+  it('ajouter, éditer ou supprimer un titre alternatif mène au profil, sans rien envoyer', async () => {
+    for (const selecteur of ['.clickable-placeholder', '[title="Éditer"]', '.btn-delete-chip']) {
+      vi.mocked(router.push).mockClear()
+      const vue = sansEmailValide()
+
+      await vue.get(selecteur).trigger('click')
+
+      renvoyeAuProfil(vue)
+      expect(vue.find('.chip-input').exists()).toBe(false)
+      expect(vue.text()).toContain('Solo alternatif')
+    }
+    expect(api.post).not.toHaveBeenCalled()
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('l’interrupteur « Série terminée » mène au profil, sans changer le statut', async () => {
+    const vue = sansEmailValide()
+    const caseACocher = vue.get('label.switch input')
+
+    await caseACocher.trigger('click')
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+
+    renvoyeAuProfil(vue)
+    expect((caseACocher.element as HTMLInputElement).checked).toBe(false)
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('la couverture mène au profil, sans ouvrir le choix du fichier', async () => {
+    const vue = sansEmailValide()
+    const choix = vi.spyOn(HTMLInputElement.prototype, 'click')
+
+    await vue.get('.image-container').trigger('click')
+
+    renvoyeAuProfil(vue)
+    expect(choix).not.toHaveBeenCalled()
+    choix.mockRestore()
+  })
+
+  it('« Supprimer le webtoon » mène au profil, sans demander de confirmation ni supprimer', async () => {
+    const confirmation = vi.fn<() => boolean>(() => true)
+    vi.stubGlobal('confirm', confirmation)
+    const vue = sansEmailValide()
+
+    vue.getComponent(WebtoonUserProgressForm).vm.$emit('delete')
+    await flushPromises()
+
+    renvoyeAuProfil(vue)
+    expect(confirmation).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('le suivi se change sans email validé : il est enregistré sans modifier le webtoon, sans erreur', async () => {
+    vi.mocked(saveProgress).mockResolvedValue(undefined)
+    const vue = sansEmailValide()
+
+    await enregistrerLeSuivi(vue)
+
+    expect(saveProgress).toHaveBeenCalledOnce()
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(vue.emitted('saved')).toHaveLength(1)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('avec un email validé, « Modifier » ouvre le champ du titre, sans quitter la fenêtre', async () => {
+    const vue = afficher(webtoon({ canEdit: true }))
+
+    await vue.get('.btn-edit-title').trigger('click')
+
+    expect(vue.find('#webtoon-title').exists()).toBe(true)
+    expect(router.push).not.toHaveBeenCalled()
+    expect(vue.emitted('close')).toBeUndefined()
+  })
+
+  it('un webtoon non modifiable reste sans commande de modification, email validé ou non', () => {
+    expect(
+      modifiable(afficher(webtoon({ publish: true }), CREATEUR, ['ROLE_USER'], false)),
+    ).toEqual(RIEN)
   })
 })

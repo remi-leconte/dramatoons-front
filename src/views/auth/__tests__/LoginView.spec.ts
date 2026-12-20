@@ -34,7 +34,7 @@ async function seConnecter() {
 
 describe('LoginView (connexion)', () => {
   it("se connecte par la session du site, retient le compte renvoyé par l'API, sans jeton, et mène à l'accueil", async () => {
-    const user = { id: 7, login: 'lecteur', roles: ['ROLE_USER'] }
+    const user = { id: 7, login: 'lecteur', roles: ['ROLE_USER'], verified: true }
     vi.mocked(api.post).mockResolvedValue({ data: { user } })
 
     await seConnecter()

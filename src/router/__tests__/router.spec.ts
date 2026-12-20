@@ -4,6 +4,7 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import type { RouteLocationNormalized } from 'vue-router'
 import api from '@/services/api'
 import router from '@/router'
+import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/services/api', () => ({
   default: { get: vi.fn<(...args: unknown[]) => Promise<unknown>>() },
@@ -17,8 +18,8 @@ describe("router (accès selon la session, demandée à l'API au premier afficha
     setActivePinia(createPinia())
   })
 
-  const connecte = (roles: string[]) =>
-    vi.mocked(api.get).mockResolvedValue({ data: { id: 7, username: 'lecteur', roles } })
+  const connecte = (roles: string[], verified = true) =>
+    vi.mocked(api.get).mockResolvedValue({ data: { id: 7, username: 'lecteur', roles, verified } })
 
   it("renvoie à la connexion une page réservée quand l'API ne reconnaît pas de session", async () => {
     vi.mocked(api.get).mockRejectedValue(
@@ -66,6 +67,44 @@ describe("router (accès selon la session, demandée à l'API au premier afficha
     connecte(['ROLE_ADMIN', 'ROLE_USER'])
     await router.push('/admin/users')
     expect(router.currentRoute.value.name).toBe('admin-users')
+  })
+
+  it("renvoie vers le profil, avec la raison, un modérateur ou un administrateur dont l'email n'est pas validé", async () => {
+    for (const [roles, page] of [
+      [['ROLE_MODO', 'ROLE_USER'], '/admin/webtoons'],
+      [['ROLE_MODO', 'ROLE_USER'], '/admin/webtoons/3'],
+      [['ROLE_ADMIN', 'ROLE_USER'], '/admin/users'],
+      [['ROLE_ADMIN', 'ROLE_USER'], '/admin/users/4'],
+    ] as const) {
+      setActivePinia(createPinia())
+      connecte([...roles], false)
+      await router.push('/')
+
+      await router.push(page)
+
+      expect(router.currentRoute.value.name).toBe('profile')
+      expect(router.currentRoute.value.query).toEqual({ raison: 'email-a-valider' })
+    }
+  })
+
+  it("garde le rôle exigé : un lecteur sans email validé est renvoyé à l'accueil, pas au profil", async () => {
+    connecte(['ROLE_USER'], false)
+
+    await router.push('/admin/webtoons')
+
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it("ouvre l'administration dès que l'email est validé, sans nouvelle connexion", async () => {
+    connecte(['ROLE_MODO', 'ROLE_USER'], false)
+    await router.push('/admin/webtoons')
+    expect(router.currentRoute.value.name).toBe('profile')
+
+    connecte(['ROLE_MODO', 'ROLE_USER'], true)
+    await useAuthStore().reloadSession()
+    await router.push('/admin/webtoons')
+
+    expect(router.currentRoute.value.name).toBe('admin-webtoons')
   })
 })
 

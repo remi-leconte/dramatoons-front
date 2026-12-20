@@ -51,6 +51,7 @@ export interface SessionUser {
   id: number
   login: string
   roles: string[]
+  verified: boolean
 }
 
 export interface LoginResponse {
