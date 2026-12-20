@@ -438,6 +438,19 @@ describe('WebtoonModal (email non validé : les commandes de modification mènen
     vi.unstubAllGlobals()
   })
 
+  it('le suivi se change sans email validé : il est enregistré sans modifier le webtoon, sans erreur', async () => {
+    vi.mocked(saveProgress).mockResolvedValue(undefined)
+    const vue = sansEmailValide()
+
+    await enregistrerLeSuivi(vue)
+
+    expect(saveProgress).toHaveBeenCalledOnce()
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(vue.emitted('saved')).toHaveLength(1)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   it('avec un email validé, « Modifier » ouvre le champ du titre, sans quitter la fenêtre', async () => {
     const vue = afficher(webtoon({ canEdit: true }))
 

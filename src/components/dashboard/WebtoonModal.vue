@@ -277,7 +277,8 @@ const performAutoSave = async () => {
 
       await saveProgress(localWebtoon.value.id, progress)
 
-      if (canEdit.value) {
+      // Sans email validé, l'API refuserait : titre et statut n'ont pas pu changer
+      if (canEdit.value && !emailAValider.value) {
         // Sans la publication, qui ne se gère que dans l'administration : la valeur gardée par la fenêtre
         // y annulerait une publication faite entre-temps
         const webtoonPayload: Omit<WebtoonPayload, 'publish'> = {
