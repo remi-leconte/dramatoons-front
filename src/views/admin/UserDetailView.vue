@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth.ts'
 import api from '../../services/api'
 import { messageDuChamp } from '@/services/validation'
+import { adresseOuNull } from '@/services/email'
 
 const route = useRoute()
 const router = useRouter()
@@ -52,7 +53,7 @@ const fetchData = async () => {
   try {
     const userRes = await api.get<User>(`/users/${userId}`)
     user.value = userRes.data
-    initialEmail.value = userRes.data.email
+    initialEmail.value = userRes.data.email ?? ''
     selectedRole.value = getPrimaryRole(userRes.data.roles)
 
     const progressRes = await api.get<HydraCollection<Progress>>(
@@ -69,11 +70,12 @@ const fetchData = async () => {
 const handleUpdate = async () => {
   saving.value = true
   try {
-    const emailChanged = user.value.email !== initialEmail.value
+    const email = adresseOuNull(user.value.email)
+    const emailChanged = (email ?? '') !== initialEmail.value
 
     const payload: Partial<User> = {
       login: user.value.login,
-      email: user.value.email,
+      email,
     }
 
     if (isAdmin.value) {
@@ -83,7 +85,7 @@ const handleUpdate = async () => {
     await api.patch(`/users/${userId}`, payload)
 
     if (emailChanged) {
-      initialEmail.value = user.value.email
+      initialEmail.value = email ?? ''
       alert(
         'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse.',
       )
@@ -137,7 +139,12 @@ onMounted(() => fetchData())
         </div>
         <div class="field">
           <label>Email :</label>
-          <input v-model="user.email" type="email" class="app-input-field" required />
+          <input
+            v-model="user.email"
+            type="email"
+            class="app-input-field"
+            :required="initialEmail !== ''"
+          />
         </div>
 
         <div v-if="isAdmin" class="field">

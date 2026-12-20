@@ -4,7 +4,11 @@
       <h2>Mon Profil</h2>
 
       <div v-if="emailAValider" class="error-alert">
-        Vous devez valider votre adresse email pour effectuer cette action.
+        {{
+          emailEnregistre
+            ? 'Vous devez valider votre adresse email pour effectuer cette action.'
+            : 'Ajoutez une adresse email, puis validez-la, pour effectuer cette action.'
+        }}
       </div>
 
       <div v-if="infoMessage" class="alert-success">
@@ -35,12 +39,13 @@
             v-model="form.email"
             type="email"
             autocomplete="email"
-            required
+            :required="emailEnregistre !== ''"
             :disabled="loading || deleting"
           />
 
           <div class="email-status">
-            <span v-if="form.verified" class="badge verified"> ✓ Email vérifié </span>
+            <span v-if="!emailEnregistre" class="badge aucune">Aucune adresse email</span>
+            <span v-else-if="form.verified" class="badge verified"> ✓ Email vérifié </span>
             <div v-else class="unverified-container">
               <span class="badge unverified">⚠ Email non vérifié</span>
               <button
@@ -153,6 +158,7 @@ import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur, TROP_DE_TENTATIVES } from '@/services/motDePasse'
 import { messageDuChamp } from '@/services/validation'
+import { adresseOuNull } from '@/services/email'
 
 interface ProfileForm {
   id?: number
@@ -178,7 +184,7 @@ const infoMessage = ref('')
 const deletePassword = ref('')
 const deletePasswordError = ref('')
 const deleteError = ref('')
-// Email enregistré : le changer demande le mot de passe actuel
+// Email enregistré, vide s'il n'y en a pas : le changer demande le mot de passe actuel
 const emailEnregistre = ref('')
 
 const form = ref<ProfileForm>({
@@ -216,8 +222,8 @@ onMounted(async () => {
 
     form.value.id = data.id
     form.value.login = data.login
-    form.value.email = data.email
-    emailEnregistre.value = data.email
+    form.value.email = data.email ?? ''
+    emailEnregistre.value = data.email ?? ''
     form.value.verified = data.verified ?? false
     retenirEtatEmail(form.value.verified)
   } catch (error) {
@@ -243,7 +249,7 @@ const handleUpdateProfile = async () => {
   try {
     const payload: UserUpdatePayload = {
       login: form.value.login,
-      email: form.value.email,
+      email: adresseOuNull(form.value.email),
     }
 
     if (form.value.newPassword) {
@@ -262,8 +268,8 @@ const handleUpdateProfile = async () => {
     form.value.verified = data.verified ?? false
     retenirEtatEmail(form.value.verified)
     form.value.login = data.login
-    form.value.email = data.email
-    emailEnregistre.value = data.email
+    form.value.email = data.email ?? ''
+    emailEnregistre.value = data.email ?? ''
 
     // Un nouveau mot de passe ou un nouveau login coupe la session côté API, celle-ci comprise
     if (passwordChanged) {
@@ -430,6 +436,12 @@ const handleDeleteAccount = async () => {
   background: rgba(76, 209, 55, 0.1);
   color: #4cd137;
   border: 1px solid rgba(76, 209, 55, 0.3);
+}
+
+.badge.aucune {
+  background: rgba(255, 255, 255, 0.05);
+  color: #aaa;
+  border: 1px solid #444;
 }
 
 .badge.unverified {
