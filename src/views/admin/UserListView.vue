@@ -217,17 +217,23 @@ onMounted(() => fetchUsers())
           <td>
             <div class="email-cell">
               <span
+                v-if="user.email"
                 class="status-dot"
                 :class="user.verified ? 'verified' : 'unverified'"
                 :title="user.verified ? 'Email vérifié' : 'Email non vérifié'"
               ></span>
-              {{ user.email }}
+              {{ user.email || '—' }}
             </div>
           </td>
           <td>{{ getDisplayRole(user.roles) }}</td>
           <td>{{ formatDate(user.lastLogin) }}</td>
           <td class="action-col">
-            <button class="action-btn" @click="openConfirmModal(user, 'reset_password')">
+            <button
+              class="action-btn"
+              :disabled="!user.email"
+              :title="user.email ? undefined : 'Ce compte n’a pas d’adresse email.'"
+              @click="openConfirmModal(user, 'reset_password')"
+            >
               Envoyer mail
             </button>
           </td>
@@ -267,7 +273,7 @@ onMounted(() => fetchUsers())
             Utilisateur : <strong>{{ selectedUser.login }}</strong>
           </p>
           <p>
-            Email : <strong>{{ selectedUser.email }}</strong>
+            Email : <strong>{{ selectedUser.email || '—' }}</strong>
           </p>
         </div>
 
@@ -384,6 +390,12 @@ onMounted(() => fetchUsers())
   text-decoration: underline;
   font-size: 0.9rem;
   padding: 0;
+}
+
+.action-btn:disabled {
+  color: #666;
+  cursor: not-allowed;
+  text-decoration: none;
 }
 
 .pagination {

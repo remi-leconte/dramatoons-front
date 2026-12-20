@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import UserDetailView from '@/views/admin/UserDetailView.vue'
 
@@ -8,7 +9,12 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>(), post: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>() },
+  default: {
+    get: vi.fn<AppelApi>(),
+    post: vi.fn<AppelApi>(),
+    patch: vi.fn<AppelApi>(),
+    delete: vi.fn<AppelApi>(),
+  },
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '4' } }),
@@ -17,10 +23,10 @@ vi.mock('vue-router', () => ({
 
 const alerte = vi.fn<(message: string) => void>()
 
-async function afficher(suivis: unknown[] = []) {
+async function afficher(suivis: unknown[] = [], email: string | null = 'ancien@dramatoons.test') {
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
     String(url).startsWith('/users/')
-      ? { data: { id: 4, login: 'lecteur', email: 'ancien@dramatoons.test', roles: ['ROLE_USER'] } }
+      ? { data: { id: 4, login: 'lecteur', email, roles: ['ROLE_USER'] } }
       : { data: { member: suivis } },
   )
   vi.mocked(api.patch).mockResolvedValue({ data: {} })
@@ -36,6 +42,27 @@ beforeEach(() => {
 })
 
 describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => {
+  it('le champ de l’email est obligatoire quand le compte a une adresse', async () => {
+    const vue = await afficher()
+
+    expect(vue.get('input[type="email"]').attributes('required')).toBeDefined()
+  })
+
+  it('un compte sans email se modifie : champ non obligatoire, email envoyé null, aucun email de vérification annoncé', async () => {
+    const vue = await afficher([], null)
+
+    expect(vue.get('input[type="email"]').attributes('required')).toBeUndefined()
+    await vue.get('#login').setValue('autre-login')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledWith(
+      '/users/4',
+      expect.objectContaining({ login: 'autre-login', email: null }),
+    )
+    expect(alerte).toHaveBeenCalledWith('Modifications enregistrées.')
+  })
+
   it("un changement d'email n'envoie que la modification : l'API envoie elle-même le seul lien de vérification", async () => {
     const vue = await afficher()
 
@@ -88,6 +115,67 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
 
     expect(alerte).toHaveBeenLastCalledWith('Modifications enregistrées.')
     expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['login', '#login', 'nouveau-login'],
+    ['email', 'input[type="email"]', 'nouveau@dramatoons.test'],
+  ])(
+    'renvoie vers le profil quand l’API demande le mot de passe actuel pour son propre %s',
+    async (_champ, selecteur, valeur) => {
+      const vue = await afficher()
+      vi.mocked(api.patch).mockRejectedValue(
+        new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+          status: 422,
+          data: {
+            violations: [
+              { propertyPath: 'currentPassword', message: 'Le mot de passe actuel est incorrect.' },
+            ],
+          },
+        } as AxiosResponse),
+      )
+
+      await vue.get(selecteur).setValue(valeur)
+      await vue.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(alerte).toHaveBeenCalledWith(
+        'Pour changer votre propre login ou email, passez par votre profil.',
+      )
+    },
+  )
+
+  it('affiche le message de l’API quand elle refuse la suppression', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const message = 'Pour supprimer votre propre compte, passez par votre profil.'
+    vi.mocked(api.delete).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 403,
+        data: { detail: message },
+      } as AxiosResponse),
+    )
+    const vue = await afficher()
+
+    await vue.get('button.danger').trigger('click')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledWith(message)
+  })
+
+  it('garde le message du site pour une autre erreur de suppression que le refus', async () => {
+    vi.stubGlobal('confirm', () => true)
+    vi.mocked(api.delete).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 404,
+        data: { detail: 'Not Found' },
+      } as AxiosResponse),
+    )
+    const vue = await afficher()
+
+    await vue.get('button.danger').trigger('click')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledWith('Une erreur est survenue lors de la suppression.')
   })
 
   it('affiche les suivis du lecteur reçus de l’API', async () => {

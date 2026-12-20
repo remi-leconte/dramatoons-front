@@ -14,24 +14,23 @@
       <form v-else @submit.prevent="handleResetPassword">
         <div class="input-group">
           <label for="password">Nouveau mot de passe</label>
-          <input
+          <ChampMotDePasse
             id="password"
             v-model="newPassword"
-            type="password"
+            autocomplete="new-password"
             required
-            placeholder="••••••••"
             :disabled="loading"
+            :erreur="passwordError"
           />
         </div>
 
         <div class="input-group">
           <label for="confirmPassword">Confirmez le mot de passe</label>
-          <input
+          <ChampMotDePasse
             id="confirmPassword"
             v-model="confirmPassword"
-            type="password"
+            autocomplete="new-password"
             required
-            placeholder="••••••••"
             :disabled="loading"
           />
         </div>
@@ -50,12 +49,16 @@ import { ref, computed } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../../services/api'
+import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
+import { erreurDeLongueur } from '@/services/motDePasse'
+import { messageDuChamp } from '@/services/validation'
 
 const route = useRoute()
 const router = useRouter()
 
 const loading = ref(false)
 const errorMessage = ref('')
+const passwordError = ref('')
 
 const token = computed<string | null>(() => {
   const queryToken = route.query.token
@@ -67,6 +70,9 @@ const newPassword = ref('')
 const confirmPassword = ref('')
 
 const handleResetPassword = async () => {
+  errorMessage.value = ''
+  passwordError.value = ''
+
   if (!token.value) {
     errorMessage.value = 'Le jeton de réinitialisation est manquant.'
     return
@@ -77,13 +83,10 @@ const handleResetPassword = async () => {
     return
   }
 
-  if (newPassword.value.length < 6) {
-    errorMessage.value = 'Le mot de passe doit contenir au moins 6 caractères.'
-    return
-  }
+  passwordError.value = erreurDeLongueur(newPassword.value)
+  if (passwordError.value) return
 
   loading.value = true
-  errorMessage.value = ''
 
   try {
     const payload: ResetPasswordPayload = {
@@ -94,6 +97,9 @@ const handleResetPassword = async () => {
     await api.post('/users/reset-password', payload)
     router.push({ path: '/login', query: { status: 'resetPassword' } })
   } catch (error) {
+    passwordError.value = messageDuChamp(error, 'password')
+    if (passwordError.value) return
+
     if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue.'
     } else {

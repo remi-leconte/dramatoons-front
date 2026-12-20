@@ -17,9 +17,10 @@ const progress = computed({
 defineProps({
   loading: { type: Boolean, default: false },
   canDelete: { type: Boolean, default: false },
+  canAdminister: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['delete', 'validate', 'change'])
+const emit = defineEmits(['delete', 'administer', 'validate', 'change'])
 
 const STATUS_OPTIONS: { key: ProgressState; label: string; class: string }[] = [
   { key: 'reading', label: 'En cours', class: 'pill-reading' },
@@ -187,8 +188,18 @@ const resetRate = () => {
       </div>
     </div>
 
-    <div v-if="canDelete" class="modal-actions">
+    <div v-if="canAdminister || canDelete" class="modal-actions">
       <button
+        v-if="canAdminister"
+        type="button"
+        class="btn btn-secondary"
+        @click="emit('administer')"
+        :disabled="loading"
+      >
+        Administrer le webtoon
+      </button>
+      <button
+        v-if="canDelete"
         type="button"
         class="btn btn-primary btn-delete"
         @click="emit('delete')"
@@ -279,11 +290,12 @@ const resetRate = () => {
 
 .modal-actions {
   display: flex;
-  justify-content: flex-end;
+  gap: 10px;
   margin-top: 25px;
 }
 
 .btn-delete {
+  margin-left: auto;
   background-color: var(--primary-red);
 }
 </style>

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { User, Progress, HydraCollection } from '@/types'
 import { ref, computed, onMounted } from 'vue'
+import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth.ts'
 import api from '../../services/api'
+import { messageDuChamp } from '@/services/validation'
+import { adresseOuNull } from '@/services/email'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,7 +53,7 @@ const fetchData = async () => {
   try {
     const userRes = await api.get<User>(`/users/${userId}`)
     user.value = userRes.data
-    initialEmail.value = userRes.data.email
+    initialEmail.value = userRes.data.email ?? ''
     selectedRole.value = getPrimaryRole(userRes.data.roles)
 
     const progressRes = await api.get<HydraCollection<Progress>>(
@@ -67,11 +70,12 @@ const fetchData = async () => {
 const handleUpdate = async () => {
   saving.value = true
   try {
-    const emailChanged = user.value.email !== initialEmail.value
+    const email = adresseOuNull(user.value.email)
+    const emailChanged = (email ?? '') !== initialEmail.value
 
     const payload: Partial<User> = {
       login: user.value.login,
-      email: user.value.email,
+      email,
     }
 
     if (isAdmin.value) {
@@ -81,7 +85,7 @@ const handleUpdate = async () => {
     await api.patch(`/users/${userId}`, payload)
 
     if (emailChanged) {
-      initialEmail.value = user.value.email
+      initialEmail.value = email ?? ''
       alert(
         'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse.',
       )
@@ -90,7 +94,12 @@ const handleUpdate = async () => {
     }
   } catch (error) {
     console.error('Erreur de mise à jour :', error)
-    alert('Une erreur est survenue lors de la mise à jour.')
+    // Son propre login ou email se change depuis le profil, avec le mot de passe actuel
+    alert(
+      messageDuChamp(error, 'currentPassword')
+        ? 'Pour changer votre propre login ou email, passez par votre profil.'
+        : 'Une erreur est survenue lors de la mise à jour.',
+    )
   } finally {
     saving.value = false
   }
@@ -103,6 +112,12 @@ const handleDelete = async () => {
     router.push('/admin/users')
   } catch (error) {
     console.error('Erreur de suppression :', error)
+    // Son propre compte se supprime depuis le profil : l'API le dit
+    const detail =
+      isAxiosError<{ detail?: string }>(error) && error.response?.status === 403
+        ? error.response.data?.detail
+        : undefined
+    alert(detail ?? 'Une erreur est survenue lors de la suppression.')
   }
 }
 
@@ -119,12 +134,17 @@ onMounted(() => fetchData())
     <template v-else>
       <form @submit.prevent="handleUpdate" class="detail-form">
         <div class="field">
-          <label>Login :</label>
-          <input v-model="user.login" class="app-input-field" required />
+          <label for="login">Login :</label>
+          <input id="login" v-model="user.login" class="app-input-field" required />
         </div>
         <div class="field">
           <label>Email :</label>
-          <input v-model="user.email" type="email" class="app-input-field" required />
+          <input
+            v-model="user.email"
+            type="email"
+            class="app-input-field"
+            :required="initialEmail !== ''"
+          />
         </div>
 
         <div v-if="isAdmin" class="field">

@@ -71,6 +71,8 @@ onMounted(async () => {
     // lit tout de même « Votre adresse email est vérifiée. » et est renvoyé vers son propre profil
     if (authStore.isAuthenticated) {
       successMessage.value = 'Votre adresse email est vérifiée.'
+      // Sans attendre : une panne laisse seulement le compte en mémoire tel qu'avant, relu par le profil
+      authStore.reloadSession().catch(() => {})
     } else {
       router.push({ path: '/login', query: { status: 'verified' } })
     }

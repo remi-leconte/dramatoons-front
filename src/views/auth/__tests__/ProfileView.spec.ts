@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ProfileView from '@/views/auth/ProfileView.vue'
@@ -10,16 +11,36 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 const router = { push: vi.fn<(destination: unknown) => void>() }
 
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>(), delete: vi.fn<AppelApi>() },
+  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>(), post: vi.fn<AppelApi>() },
 }))
-vi.mock('vue-router', () => ({ useRouter: () => router }))
+const route = { query: {} as Record<string, unknown> }
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => router }))
 
 const PROFIL = { id: 12, login: 'lecteur', email: 'lecteur@dramatoons.test', verified: true }
+const ACTUEL = 'mot de passe actuel'
 
-async function ouvrir() {
-  vi.mocked(api.get).mockResolvedValue({ data: PROFIL })
-  vi.mocked(api.patch).mockResolvedValue({ data: PROFIL })
-  useAuthStore().setUser({ id: PROFIL.id, login: PROFIL.login, roles: ['ROLE_USER'] })
+function refus(status: number, data: unknown) {
+  return new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+    status,
+    data,
+  } as AxiosResponse)
+}
+
+const MOT_DE_PASSE_ACTUEL_INCORRECT = refus(422, {
+  violations: [
+    { propertyPath: 'currentPassword', message: 'Le mot de passe actuel est incorrect.' },
+  ],
+})
+
+async function ouvrir(profil: Partial<typeof PROFIL> = PROFIL, enMemoire = true) {
+  vi.mocked(api.get).mockResolvedValue({ data: profil })
+  vi.mocked(api.patch).mockResolvedValue({ data: profil })
+  useAuthStore().setUser({
+    id: PROFIL.id,
+    login: PROFIL.login,
+    roles: ['ROLE_USER'],
+    verified: enMemoire,
+  })
   const vue = mount(ProfileView, { global: { stubs: { RouterLink: true } } })
   await flushPromises()
   return vue
@@ -29,20 +50,23 @@ beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
   setActivePinia(createPinia())
+  route.query = {}
 })
 
 describe('ProfileView (modification du profil)', () => {
   it('envoie le nouveau mot de passe dans plainPassword, jamais dans password', async () => {
     const vue = await ouvrir()
 
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
 
     expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
       login: 'lecteur',
       email: 'lecteur@dramatoons.test',
-      plainPassword: 'nouveau',
+      plainPassword: 'nouveau mot de passe',
+      currentPassword: ACTUEL,
     })
   })
 
@@ -56,12 +80,14 @@ describe('ProfileView (modification du profil)', () => {
       login: 'lecteur',
       email: 'lecteur@dramatoons.test',
     })
+    expect(vue.find('#newPassword-erreur').exists()).toBe(false)
   })
 
   it('déconnecte et renvoie vers la connexion avec le message du mot de passe après un changement de mot de passe', async () => {
     const vue = await ouvrir()
 
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -76,7 +102,8 @@ describe('ProfileView (modification du profil)', () => {
     const vue = await ouvrir()
 
     await vue.get('#username').setValue('nouveau-login')
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -91,6 +118,7 @@ describe('ProfileView (modification du profil)', () => {
     const vue = await ouvrir()
 
     await vue.get('#username').setValue('nouveau-login')
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -105,6 +133,7 @@ describe('ProfileView (modification du profil)', () => {
     const vue = await ouvrir()
 
     await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -119,7 +148,8 @@ describe('ProfileView (modification du profil)', () => {
       Object.assign(new Error('422'), { isAxiosError: true, response: { status: 422 } }),
     )
 
-    await vue.get('#newPassword').setValue('nouveau')
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    await vue.get('#currentPassword').setValue(ACTUEL)
     await vue.get('form').trigger('submit')
     await flushPromises()
 
@@ -128,16 +158,350 @@ describe('ProfileView (modification du profil)', () => {
     expect(vue.text()).toContain('Une erreur est survenue lors de la mise à jour.')
   })
 
-  it("oublie la session et mène à l'accueil après la suppression du compte", async () => {
-    vi.mocked(api.delete).mockResolvedValue({ data: null })
+  it('refuse avant l’envoi un nouveau mot de passe de 14 caractères, avec le message sous le champ', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#newPassword').setValue('a'.repeat(14))
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(vue.get('#newPassword-erreur').text()).toBe(
+      'Le mot de passe doit contenir au moins 15 caractères.',
+    )
+  })
+
+  it('affiche sous le champ le refus d’un mot de passe fuité, et reste connecté', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 422,
+        data: {
+          violations: [
+            {
+              propertyPath: 'plainPassword',
+              message:
+                'Ce mot de passe figure dans une fuite de données connue : choisissez-en un autre.',
+            },
+          ],
+        },
+      } as AxiosResponse),
+    )
+
+    await vue.get('#newPassword').setValue('motdepassemotdepasse')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('#newPassword-erreur').text()).toBe(
+      'Ce mot de passe figure dans une fuite de données connue : choisissez-en un autre.',
+    )
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('indique au navigateur le login et un nouveau mot de passe', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('#username').attributes('autocomplete')).toBe('username')
+    expect(vue.get('#newPassword').attributes('autocomplete')).toBe('new-password')
+    expect(vue.get('#currentPassword').attributes('autocomplete')).toBe('current-password')
+  })
+
+  it('place le mot de passe actuel avant le nouveau, que les gestionnaires remplissent en premier', async () => {
+    const vue = await ouvrir()
+
+    const champs = vue
+      .findAll('input[autocomplete$="-password"]')
+      .map((champ) => champ.attributes('id'))
+    expect(champs.indexOf('currentPassword')).toBeLessThan(champs.indexOf('newPassword'))
+  })
+
+  it('dit que le mot de passe actuel sert à changer de login, d’email ou de mot de passe', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('label[for="currentPassword"]').text()).toBe(
+      "Mot de passe actuel (pour changer de login, d'email ou de mot de passe)",
+    )
+  })
+
+  it('exige le mot de passe actuel pour un nouveau login, un nouvel email ou un nouveau mot de passe, pas pour un profil inchangé', async () => {
+    const vue = await ouvrir()
+    const exige = () => vue.get('#currentPassword').attributes('required') !== undefined
+
+    expect(exige()).toBe(false)
+    await vue.get('#username').setValue('nouveau-login')
+    expect(exige()).toBe(true)
+    await vue.get('#username').setValue(PROFIL.login)
+    expect(exige()).toBe(false)
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    expect(exige()).toBe(true)
+    await vue.get('#email').setValue(PROFIL.email)
+    expect(exige()).toBe(false)
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    expect(exige()).toBe(true)
+  })
+
+  it('envoie le mot de passe actuel avec un nouvel email ou un nouveau login, et pas pour un profil inchangé', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.patch).toHaveBeenLastCalledWith('/users/12', {
+      login: 'lecteur',
+      email: 'nouveau@dramatoons.test',
+      currentPassword: ACTUEL,
+    })
+
+    const autre = await ouvrir()
+    vi.mocked(api.patch).mockClear()
+    await autre.get('#username').setValue('nouveau-login')
+    await autre.get('#currentPassword').setValue(ACTUEL)
+    await autre.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'nouveau-login',
+      email: 'lecteur@dramatoons.test',
+      currentPassword: ACTUEL,
+    })
+
+    const inchange = await ouvrir()
+    vi.mocked(api.patch).mockClear()
+    await inchange.get('#currentPassword').setValue(ACTUEL)
+    await inchange.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: 'lecteur@dramatoons.test',
+    })
+  })
+
+  it('après un nouvel email enregistré, vide le mot de passe actuel, ne le redemande plus, et le redemande pour un nouveau login', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { ...PROFIL, email: 'nouveau@dramatoons.test' },
+    })
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect((vue.get('#currentPassword').element as HTMLInputElement).value).toBe('')
+    expect(vue.get('#currentPassword').attributes('required')).toBeUndefined()
+
+    vi.mocked(api.patch).mockClear()
+    await vue.get('#username').setValue('nouveau-login')
+    expect(vue.get('#currentPassword').attributes('required')).toBeDefined()
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'nouveau-login',
+      email: 'nouveau@dramatoons.test',
+      currentPassword: ACTUEL,
+    })
+  })
+
+  it('affiche sous le champ un mot de passe actuel refusé, et reste connecté', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(MOT_DE_PASSE_ACTUEL_INCORRECT)
+
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    await vue.get('#currentPassword').setValue('faux')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('#currentPassword-erreur').text()).toBe('Le mot de passe actuel est incorrect.')
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('affiche le blocage après trop de mots de passe actuels faux', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(refus(429, {}))
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('.error-alert').text()).toBe('Trop de tentatives. Réessayez dans une minute.')
+    expect(useAuthStore().userId).toBe(12)
+  })
+
+  it("supprime le compte avec le mot de passe actuel, oublie la session et mène à l'accueil", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
     const vue = await ouvrir()
 
     await vue.get('.btn-danger.full-width').trigger('click')
-    await vue.get('.modal-overlay .btn-danger').trigger('click')
+    expect(vue.get('#deletePassword').attributes('required')).toBeDefined()
+    expect(vue.get('#deletePassword').attributes('autocomplete')).toBe('current-password')
+    await vue.get('#deletePassword').setValue(ACTUEL)
+    await vue.get('.modal-content').trigger('submit')
     await flushPromises()
 
-    expect(api.delete).toHaveBeenCalledExactlyOnceWith('/users/12')
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/12/suppression', {
+      currentPassword: ACTUEL,
+    })
     expect(useAuthStore().isAuthenticated).toBe(false)
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it('garde la fenêtre de suppression ouverte et reste connecté quand le mot de passe actuel est refusé', async () => {
+    vi.mocked(api.post).mockRejectedValue(MOT_DE_PASSE_ACTUEL_INCORRECT)
+    const vue = await ouvrir()
+
+    await vue.get('.btn-danger.full-width').trigger('click')
+    await vue.get('#deletePassword').setValue('faux')
+    await vue.get('.modal-content').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('#deletePassword-erreur').text()).toBe('Le mot de passe actuel est incorrect.')
+    expect(vue.find('.modal-overlay').exists()).toBe(true)
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('affiche le blocage dans la fenêtre de suppression après trop de mots de passe actuels faux', async () => {
+    vi.mocked(api.post).mockRejectedValue(refus(429, {}))
+    const vue = await ouvrir()
+
+    await vue.get('.btn-danger.full-width').trigger('click')
+    await vue.get('#deletePassword').setValue(ACTUEL)
+    await vue.get('.modal-content').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('.modal-content .error-alert').text()).toBe(
+      'Trop de tentatives. Réessayez dans une minute.',
+    )
+    expect(useAuthStore().userId).toBe(12)
+  })
+})
+
+describe('ProfileView (arrivée depuis une action qui demande un email validé)', () => {
+  const MESSAGE = 'Vous devez valider votre adresse email pour effectuer cette action.'
+  const NON_VALIDE = { ...PROFIL, verified: false }
+
+  it('affiche le message quand l’email n’est pas validé, à côté du bouton qui redemande le lien', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(NON_VALIDE, false)
+
+    expect(vue.text()).toContain(MESSAGE)
+    expect(vue.text()).toContain('Renvoyer le lien de validation')
+  })
+
+  it('n’affiche pas le message quand le profil ne peut pas être lu, et ne change pas l’état retenu', async () => {
+    route.query = { raison: 'email-a-valider' }
+    vi.mocked(api.get).mockRejectedValue(refus(500, {}))
+    useAuthStore().setUser({
+      id: PROFIL.id,
+      login: PROFIL.login,
+      roles: ['ROLE_USER'],
+      verified: false,
+    })
+
+    const vue = mount(ProfileView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    expect(vue.text()).toContain('Une erreur est survenue lors de la récupération du profil.')
+    expect(vue.text()).not.toContain(MESSAGE)
+    expect(useAuthStore().emailValide).toBe(false)
+  })
+
+  it('n’affiche pas le message sans cette raison dans l’adresse', async () => {
+    expect((await ouvrir(NON_VALIDE, false)).text()).not.toContain(MESSAGE)
+  })
+
+  it('validé depuis l’ouverture de l’onglet : n’affiche pas le message, et le site retient que l’email est validé', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(PROFIL, false)
+
+    expect(vue.text()).not.toContain(MESSAGE)
+    expect(useAuthStore().emailValide).toBe(true)
+  })
+
+  it('retient qu’une nouvelle adresse n’est pas validée, après un changement d’email', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { ...NON_VALIDE, email: 'nouvelle@dramatoons.test' },
+    })
+
+    await vue.get('#email').setValue('nouvelle@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(useAuthStore().emailValide).toBe(false)
+  })
+})
+
+describe('ProfileView (compte sans email, préparation de l’email facultatif)', () => {
+  const SANS_EMAIL = { id: 12, login: 'lecteur', verified: false }
+
+  it('le champ de l’email est obligatoire quand une adresse est enregistrée', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('#email').attributes('required')).toBeDefined()
+  })
+
+  it('un compte sans email change son login : le champ n’est pas obligatoire, et l’email est envoyé null', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+    vi.mocked(api.patch).mockResolvedValue({ data: { ...SANS_EMAIL, login: 'nouveau-login' } })
+
+    expect(vue.get('#email').attributes('required')).toBeUndefined()
+    await vue.get('#username').setValue('nouveau-login')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'nouveau-login',
+      email: null,
+      currentPassword: ACTUEL,
+    })
+  })
+
+  it('un compte sans email affiche « Aucune adresse email », sans bouton pour renvoyer le lien de validation', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    expect(vue.text()).toContain('Aucune adresse email')
+    expect(vue.text()).not.toContain('Email non vérifié')
+    expect(vue.text()).not.toContain('Renvoyer le lien de validation')
+    expect((vue.get('#email').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('un compte sans email qui ajoute une adresse l’envoie avec le mot de passe actuel', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    await vue.get('#email').setValue('ajoute@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: 'ajoute@dramatoons.test',
+      currentPassword: ACTUEL,
+    })
+  })
+
+  it('un compte sans email renvoyé au profil lit qu’il doit ajouter une adresse, puis la valider', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    expect(vue.text()).toContain(
+      'Ajoutez une adresse email, puis validez-la, pour effectuer cette action.',
+    )
+    expect(vue.text()).not.toContain(
+      'Vous devez valider votre adresse email pour effectuer cette action.',
+    )
   })
 })

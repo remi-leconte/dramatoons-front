@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { PROFIL_EMAIL_A_VALIDER } from '../composables/useEmailValide'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -119,6 +120,10 @@ router.beforeEach(async (to) => {
 
     if (!hasRole) {
       return { name: 'home' }
+    }
+
+    if (!authStore.emailValide) {
+      return PROFIL_EMAIL_A_VALIDER
     }
   }
 })

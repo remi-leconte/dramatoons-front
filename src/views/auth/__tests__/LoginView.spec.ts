@@ -34,7 +34,7 @@ async function seConnecter() {
 
 describe('LoginView (connexion)', () => {
   it("se connecte par la session du site, retient le compte renvoyé par l'API, sans jeton, et mène à l'accueil", async () => {
-    const user = { id: 7, login: 'lecteur', roles: ['ROLE_USER'] }
+    const user = { id: 7, login: 'lecteur', roles: ['ROLE_USER'], verified: true }
     vi.mocked(api.post).mockResolvedValue({ data: { user } })
 
     await seConnecter()
@@ -46,6 +46,13 @@ describe('LoginView (connexion)', () => {
     )
     expect(useAuthStore().user).toEqual(user)
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it('indique au navigateur le login et le mot de passe enregistré', () => {
+    const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('#identifier').attributes('autocomplete')).toBe('username')
+    expect(vue.get('#password').attributes('autocomplete')).toBe('current-password')
   })
 
   it('signale des identifiants refusés, sans se connecter', async () => {
