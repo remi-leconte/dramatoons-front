@@ -213,6 +213,26 @@ describe('RegisterView (inscription)', () => {
     expect(vue.find('.erreur').exists()).toBe(false)
   })
 
+  it('garde le message général en haut quand une inscription simultanée a pris le login ou l’email (409)', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Conflit', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 409,
+        data: {
+          '@type': 'Error',
+          title: 'An error occurred',
+          detail: 'Ce login ou cet email vient d’être pris par un autre compte.',
+          status: 409,
+        },
+      } as AxiosResponse),
+    )
+
+    const vue = await inscrire('mon secret de lecture')
+
+    expect(vue.get('.alert-error').text()).toBe("Une erreur est survenue lors de l'inscription.")
+    expect(vue.find('.erreur').exists()).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   it('garde le message général pour un refus d’un champ absent du formulaire', async () => {
     vi.mocked(api.post).mockRejectedValue(
       refus([{ propertyPath: 'roles', message: 'Un utilisateur a un seul rôle.' }]),

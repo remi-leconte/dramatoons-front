@@ -23,10 +23,10 @@ vi.mock('vue-router', () => ({
 
 const alerte = vi.fn<(message: string) => void>()
 
-async function afficher(suivis: unknown[] = []) {
+async function afficher(suivis: unknown[] = [], email: string | null = 'ancien@dramatoons.test') {
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
     String(url).startsWith('/users/')
-      ? { data: { id: 4, login: 'lecteur', email: 'ancien@dramatoons.test', roles: ['ROLE_USER'] } }
+      ? { data: { id: 4, login: 'lecteur', email, roles: ['ROLE_USER'] } }
       : { data: { member: suivis } },
   )
   vi.mocked(api.patch).mockResolvedValue({ data: {} })
@@ -42,6 +42,27 @@ beforeEach(() => {
 })
 
 describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => {
+  it('le champ de l’email est obligatoire quand le compte a une adresse', async () => {
+    const vue = await afficher()
+
+    expect(vue.get('input[type="email"]').attributes('required')).toBeDefined()
+  })
+
+  it('un compte sans email se modifie : champ non obligatoire, email envoyé null, aucun email de vérification annoncé', async () => {
+    const vue = await afficher([], null)
+
+    expect(vue.get('input[type="email"]').attributes('required')).toBeUndefined()
+    await vue.get('#login').setValue('autre-login')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledWith(
+      '/users/4',
+      expect.objectContaining({ login: 'autre-login', email: null }),
+    )
+    expect(alerte).toHaveBeenCalledWith('Modifications enregistrées.')
+  })
+
   it("un changement d'email n'envoie que la modification : l'API envoie elle-même le seul lien de vérification", async () => {
     const vue = await afficher()
 

@@ -8,7 +8,8 @@ export interface User {
   '@id'?: string
   id?: number
   login: string
-  email: string
+  // Absent pour un compte sans adresse
+  email?: string | null
   roles: string[]
   verified?: boolean
   publish?: boolean
@@ -37,7 +38,7 @@ export const createDefaultUser = (): User => ({
 
 export interface UserUpdatePayload {
   login?: string
-  email?: string
+  email?: string | null
   plainPassword?: string
   currentPassword?: string
 }

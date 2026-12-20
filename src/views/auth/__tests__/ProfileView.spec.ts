@@ -32,7 +32,7 @@ const MOT_DE_PASSE_ACTUEL_INCORRECT = refus(422, {
   ],
 })
 
-async function ouvrir(profil = PROFIL, enMemoire = true) {
+async function ouvrir(profil: Partial<typeof PROFIL> = PROFIL, enMemoire = true) {
   vi.mocked(api.get).mockResolvedValue({ data: profil })
   vi.mocked(api.patch).mockResolvedValue({ data: profil })
   useAuthStore().setUser({
@@ -439,5 +439,69 @@ describe('ProfileView (arrivée depuis une action qui demande un email validé)'
     await flushPromises()
 
     expect(useAuthStore().emailValide).toBe(false)
+  })
+})
+
+describe('ProfileView (compte sans email, préparation de l’email facultatif)', () => {
+  const SANS_EMAIL = { id: 12, login: 'lecteur', verified: false }
+
+  it('le champ de l’email est obligatoire quand une adresse est enregistrée', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('#email').attributes('required')).toBeDefined()
+  })
+
+  it('un compte sans email change son login : le champ n’est pas obligatoire, et l’email est envoyé null', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+    vi.mocked(api.patch).mockResolvedValue({ data: { ...SANS_EMAIL, login: 'nouveau-login' } })
+
+    expect(vue.get('#email').attributes('required')).toBeUndefined()
+    await vue.get('#username').setValue('nouveau-login')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'nouveau-login',
+      email: null,
+      currentPassword: ACTUEL,
+    })
+  })
+
+  it('un compte sans email affiche « Aucune adresse email », sans bouton pour renvoyer le lien de validation', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    expect(vue.text()).toContain('Aucune adresse email')
+    expect(vue.text()).not.toContain('Email non vérifié')
+    expect(vue.text()).not.toContain('Renvoyer le lien de validation')
+    expect((vue.get('#email').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('un compte sans email qui ajoute une adresse l’envoie avec le mot de passe actuel', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    await vue.get('#email').setValue('ajoute@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: 'ajoute@dramatoons.test',
+      currentPassword: ACTUEL,
+    })
+  })
+
+  it('un compte sans email renvoyé au profil lit qu’il doit ajouter une adresse, puis la valider', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    expect(vue.text()).toContain(
+      'Ajoutez une adresse email, puis validez-la, pour effectuer cette action.',
+    )
+    expect(vue.text()).not.toContain(
+      'Vous devez valider votre adresse email pour effectuer cette action.',
+    )
   })
 })
