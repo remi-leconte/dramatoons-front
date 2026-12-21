@@ -61,6 +61,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
+import { tropDeTentativesDeConnexion } from '@/services/tentatives'
 
 const router = useRouter()
 const route = useRoute()
@@ -132,7 +133,7 @@ const handleLogin = async () => {
       if (error.response.status === 401) {
         errorMessage.value = 'Identifiants incorrects. Veuillez réessayer.'
       } else if (error.response.status === 429) {
-        errorMessage.value = 'Trop de tentatives de connexion. Réessayez dans une minute.'
+        errorMessage.value = tropDeTentativesDeConnexion(error.response)
       } else {
         errorMessage.value = 'Une erreur est survenue.'
       }

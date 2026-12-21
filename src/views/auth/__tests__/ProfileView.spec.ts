@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { AxiosError, type AxiosResponse } from 'axios'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ProfileView from '@/views/auth/ProfileView.vue'
@@ -20,10 +20,11 @@ vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => router })
 const PROFIL = { id: 12, login: 'lecteur', email: 'lecteur@dramatoons.test', verified: true }
 const ACTUEL = 'mot de passe actuel'
 
-function refus(status: number, data: unknown) {
+function refus(status: number, data: unknown, headers = new AxiosHeaders()) {
   return new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
     status,
     data,
+    headers,
   } as AxiosResponse)
 }
 
@@ -327,7 +328,9 @@ describe('ProfileView (modification du profil)', () => {
 
   it('affiche le blocage après trop de mots de passe actuels faux', async () => {
     const vue = await ouvrir()
-    vi.mocked(api.patch).mockRejectedValue(refus(429, {}))
+    vi.mocked(api.patch).mockRejectedValue(
+      refus(429, {}, new AxiosHeaders({ 'retry-after': '60' })),
+    )
 
     await vue.get('#email').setValue('nouveau@dramatoons.test')
     await vue.get('#currentPassword').setValue(ACTUEL)
@@ -372,7 +375,7 @@ describe('ProfileView (modification du profil)', () => {
   })
 
   it('affiche le blocage dans la fenêtre de suppression après trop de mots de passe actuels faux', async () => {
-    vi.mocked(api.post).mockRejectedValue(refus(429, {}))
+    vi.mocked(api.post).mockRejectedValue(refus(429, {}, new AxiosHeaders({ 'retry-after': '60' })))
     const vue = await ouvrir()
 
     await vue.get('.btn-danger.full-width').trigger('click')
@@ -384,6 +387,47 @@ describe('ProfileView (modification du profil)', () => {
       'Trop de tentatives. Réessayez dans une minute.',
     )
     expect(useAuthStore().userId).toBe(12)
+  })
+
+  it('donne l’attente annoncée par l’API, dans le profil comme dans la fenêtre de suppression', async () => {
+    const blocage = refus(429, {}, new AxiosHeaders({ 'retry-after': '3720' }))
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(blocage)
+    vi.mocked(api.post).mockRejectedValue(blocage)
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.error-alert').text()).toBe('Trop de tentatives. Réessayez dans 62 minutes.')
+
+    await vue.get('.btn-danger.full-width').trigger('click')
+    await vue.get('#deletePassword').setValue(ACTUEL)
+    await vue.get('.modal-content').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.modal-content .error-alert').text()).toBe(
+      'Trop de tentatives. Réessayez dans 62 minutes.',
+    )
+  })
+
+  it('dit « Réessayez plus tard » quand l’API ne donne pas l’attente, dans le profil comme dans la fenêtre de suppression', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(refus(429, {}))
+    vi.mocked(api.post).mockRejectedValue(refus(429, {}))
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.error-alert').text()).toBe('Trop de tentatives. Réessayez plus tard.')
+
+    await vue.get('.btn-danger.full-width').trigger('click')
+    await vue.get('#deletePassword').setValue(ACTUEL)
+    await vue.get('.modal-content').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.modal-content .error-alert').text()).toBe(
+      'Trop de tentatives. Réessayez plus tard.',
+    )
   })
 })
 
