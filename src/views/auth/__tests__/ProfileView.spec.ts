@@ -615,6 +615,20 @@ describe('ProfileView (adresse en attente de validation)', () => {
     expect(boutonsRenvoi(vue)).toHaveLength(1)
   })
 
+  it('un email non vérifié avec une adresse en attente n’a qu’un bouton de renvoi, qui vise l’adresse en attente', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    const vue = await ouvrir({ ...EN_ATTENTE, verified: false }, false)
+
+    expect(vue.text()).toContain('⚠ Email non vérifié')
+    expect(boutonsRenvoi(vue)).toHaveLength(1)
+    await boutonsRenvoi(vue)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification', {
+      email: 'attente@dramatoons.test',
+    })
+  })
+
   it('n’affiche rien de plus sans adresse en attente', async () => {
     const vue = await ouvrir()
 

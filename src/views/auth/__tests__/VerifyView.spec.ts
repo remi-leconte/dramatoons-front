@@ -133,22 +133,31 @@ describe("VerifyView (lien de vérification de l'email)", () => {
     },
   )
 
-  it.each([false, true])(
-    "dit qu'une adresse en attente est déjà celle d'un autre compte (409), sans inviter à redemander un lien (connecté : %s)",
-    async (connecte) => {
-      vi.mocked(api.post).mockRejectedValue(refusParLApi(409))
-      if (connecte) {
-        useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
-      }
+  it("dit à un utilisateur connecté qu'une adresse en attente est déjà celle d'un autre compte (409), sans l'inviter à redemander un lien", async () => {
+    vi.mocked(api.post).mockRejectedValue(refusParLApi(409))
+    useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
 
-      const vue = await ouvrir(LIEN)
+    const vue = await ouvrir(LIEN)
 
-      expect(vue.text()).toContain('Cette adresse email est déjà utilisée par un autre compte.')
-      expect(vue.text()).not.toContain('redemande')
-      expect(vue.html()).toContain('to="/profile"')
-      expect(router.push).not.toHaveBeenCalled()
-    },
-  )
+    expect(vue.text()).toContain('Cette adresse email est déjà utilisée par un autre compte.')
+    expect(vue.text()).not.toContain('redemande')
+    expect(vue.html()).toContain('to="/profile"')
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it("dit à un visiteur qu'une adresse en attente est déjà celle d'un autre compte (409), et l'invite à se connecter pour en choisir une autre", async () => {
+    vi.mocked(api.post).mockRejectedValue(refusParLApi(409))
+
+    const vue = await ouvrir(LIEN)
+
+    expect(vue.text()).toContain('Cette adresse email est déjà utilisée par un autre compte.')
+    expect(vue.text()).toContain(
+      'Connectez-vous pour choisir une autre adresse depuis votre profil.',
+    )
+    expect(vue.text()).not.toContain('redemande')
+    expect(vue.html()).toContain('to="/login"')
+    expect(vue.html()).not.toContain('to="/profile"')
+  })
 
   it.each([429, 500, 503])(
     "invite à réessayer, sans déclarer le lien mort, si l'API répond une autre erreur (%i)",

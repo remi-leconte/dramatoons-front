@@ -49,7 +49,9 @@
             <span v-else-if="form.verified" class="badge verified"> ✓ Email vérifié </span>
             <div v-else class="unverified-container">
               <span class="badge unverified">⚠ Email non vérifié</span>
+              <!-- Avec une adresse en attente, seule celle-ci peut être validée : l'API n'envoie rien à cet email -->
               <button
+                v-if="!adresseEnAttente"
                 type="button"
                 class="btn-link"
                 :disabled="sendingVerification || loading || deleting"
