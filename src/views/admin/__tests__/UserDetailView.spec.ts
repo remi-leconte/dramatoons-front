@@ -42,10 +42,42 @@ beforeEach(() => {
 })
 
 describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => {
-  it('le champ de l’email est obligatoire quand le compte a une adresse', async () => {
+  it('retire l’email d’un compte : champ non obligatoire, envoyé null, et annonce que le compte n’a plus d’adresse', async () => {
     const vue = await afficher()
 
-    expect(vue.get('input[type="email"]').attributes('required')).toBeDefined()
+    expect(vue.get('input[type="email"]').attributes('required')).toBeUndefined()
+    await vue.get('input[type="email"]').setValue('')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledWith('/users/4', expect.objectContaining({ email: null }))
+    expect(api.post).not.toHaveBeenCalled()
+    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+      "Modifications enregistrées. Le compte n'a plus d'adresse e-mail.",
+    )
+  })
+
+  it('un retrait de son propre email, refusé par l’API faute de mot de passe actuel, renvoie vers le profil', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const vue = await afficher()
+    vi.mocked(api.patch).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 422,
+        data: {
+          violations: [
+            { propertyPath: 'currentPassword', message: 'Le mot de passe actuel est incorrect.' },
+          ],
+        },
+      } as AxiosResponse),
+    )
+
+    await vue.get('input[type="email"]').setValue('')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+      'Pour changer votre propre login ou email, passez par votre profil.',
+    )
   })
 
   it('un compte sans email se modifie : champ non obligatoire, email envoyé null, aucun email de vérification annoncé', async () => {

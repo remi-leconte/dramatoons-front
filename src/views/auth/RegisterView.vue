@@ -36,11 +36,11 @@
             type="email"
             autocomplete="email"
             placeholder="votre@email.com"
-            required
             :disabled="loading"
             :aria-invalid="emailError ? 'true' : undefined"
-            :aria-describedby="emailError ? 'email-erreur' : undefined"
+            :aria-describedby="emailError ? 'email-aide email-erreur' : 'email-aide'"
           />
+          <p id="email-aide" class="aide">{{ AVERTISSEMENT_EMAIL }}</p>
           <p v-if="emailError" id="email-erreur" class="erreur">{{ emailError }}</p>
         </div>
 
@@ -77,6 +77,7 @@ import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur } from '@/services/motDePasse'
 import { messageDuChamp, refusHorsDesChamps } from '@/services/validation'
+import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 
 const router = useRouter()
 const loading = ref(false)
@@ -110,7 +111,7 @@ const handleRegister = async () => {
 
   try {
     const payload: RegisterPayload = {
-      email: form.value.email,
+      email: adresseOuNull(form.value.email),
       plainPassword: form.value.password,
       login: form.value.username,
     }
@@ -198,6 +199,13 @@ const handleRegister = async () => {
 
 .input-group input[aria-invalid='true'] {
   border-color: #e50914;
+}
+
+.aide {
+  margin: 6px 0 0 2px;
+  color: #aaa;
+  font-size: 0.85rem;
+  text-align: left;
 }
 
 .erreur {
