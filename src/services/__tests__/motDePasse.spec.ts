@@ -22,6 +22,14 @@ describe('erreurDeLongueur (règles de longueur d’un nouveau mot de passe)', (
     expect(erreurDeLongueur('📖'.repeat(8))).not.toBe('')
   })
 
+  it('compte une lettre tapée suivie de son accent pour un caractère, comme l’API', () => {
+    expect('é'.repeat(14).normalize('NFD')).toHaveLength(28)
+    expect(erreurDeLongueur('é'.repeat(14).normalize('NFD'))).toBe(
+      'Le mot de passe doit contenir au moins 15 caractères.',
+    )
+    expect(erreurDeLongueur('é'.repeat(15).normalize('NFD'))).toBe('')
+  })
+
   it('accepte une phrase de passe avec espaces et accents, sans autre règle', () => {
     expect(erreurDeLongueur(' le héros lit le soir ')).toBe('')
   })
