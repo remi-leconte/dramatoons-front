@@ -177,7 +177,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
-import { erreurDeLongueur, TROP_DE_TENTATIVES } from '@/services/motDePasse'
+import { erreurDeLongueur } from '@/services/motDePasse'
+import { tropDeTentatives } from '@/services/tentatives'
 import { messageDuChamp } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 
@@ -314,7 +315,7 @@ const handleUpdateProfile = async () => {
     if (passwordError.value || currentPasswordError.value) return
 
     if (isAxiosError(error) && error.response?.status === 429) {
-      errorMessage.value = TROP_DE_TENTATIVES
+      errorMessage.value = tropDeTentatives(error.response)
     } else if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue lors de la mise à jour.'
     } else {
@@ -370,7 +371,7 @@ const handleDeleteAccount = async () => {
     deletePasswordError.value = messageDuChamp(error, 'currentPassword')
     if (deletePasswordError.value) return
     if (isAxiosError(error) && error.response?.status === 429) {
-      deleteError.value = TROP_DE_TENTATIVES
+      deleteError.value = tropDeTentatives(error.response)
       return
     }
 

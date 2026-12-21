@@ -13,6 +13,3 @@ export function erreurDeLongueur(motDePasse: string): string {
   if (longueur > LONGUEUR_MAX) return 'Le mot de passe doit contenir au plus 1 000 caractères.'
   return ''
 }
-
-/** Message d'un refus 429 du mot de passe actuel. */
-export const TROP_DE_TENTATIVES = 'Trop de tentatives. Réessayez dans une minute.'
