@@ -33,7 +33,10 @@ const MOT_DE_PASSE_ACTUEL_INCORRECT = refus(422, {
   ],
 })
 
-async function ouvrir(profil: Partial<typeof PROFIL> = PROFIL, enMemoire = true) {
+async function ouvrir(
+  profil: Partial<typeof PROFIL> & { pendingEmail?: string } = PROFIL,
+  enMemoire = true,
+) {
   vi.mocked(api.get).mockResolvedValue({ data: profil })
   vi.mocked(api.patch).mockResolvedValue({ data: profil })
   useAuthStore().setUser({
@@ -565,5 +568,84 @@ describe('ProfileView (email facultatif)', () => {
     expect(vue.text()).not.toContain(
       'Vous devez valider votre adresse email pour effectuer cette action.',
     )
+  })
+})
+
+describe('ProfileView (adresse en attente de validation)', () => {
+  const EN_ATTENTE = { ...PROFIL, pendingEmail: 'attente@dramatoons.test' }
+
+  function boutonsRenvoi(vue: Awaited<ReturnType<typeof ouvrir>>) {
+    return vue
+      .findAll('button')
+      .filter((bouton) => bouton.text() === 'Renvoyer le lien de validation')
+  }
+
+  it('affiche l’adresse en attente avec sa mention, à part de l’email validé du compte', async () => {
+    const vue = await ouvrir(EN_ATTENTE)
+
+    expect(vue.get('.adresse-en-attente').text()).toContain('En attente de validation')
+    expect(vue.get('.adresse-en-attente').text()).toContain('attente@dramatoons.test')
+    expect(vue.text()).toContain('✓ Email vérifié')
+    expect((vue.get('#email').element as HTMLInputElement).value).toBe('lecteur@dramatoons.test')
+  })
+
+  it('redemande le lien pour l’adresse en attente', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    const vue = await ouvrir(EN_ATTENTE)
+
+    await vue.get('.adresse-en-attente button').trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification', {
+      email: 'attente@dramatoons.test',
+    })
+    expect(vue.text()).toContain(
+      'Un nouveau lien de validation a été envoyé sur votre adresse email.',
+    )
+  })
+
+  it('un compte sans email affiche « Aucune adresse email » et l’adresse en attente, avec un seul bouton de renvoi', async () => {
+    const vue = await ouvrir(
+      { id: 12, login: 'lecteur', verified: false, pendingEmail: 'attente@dramatoons.test' },
+      false,
+    )
+
+    expect(vue.text()).toContain('Aucune adresse email')
+    expect(vue.get('.adresse-en-attente').text()).toContain('attente@dramatoons.test')
+    expect(boutonsRenvoi(vue)).toHaveLength(1)
+  })
+
+  it('n’affiche rien de plus sans adresse en attente', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.find('.adresse-en-attente').exists()).toBe(false)
+    expect(vue.text()).not.toContain('En attente de validation')
+  })
+
+  it('retire l’adresse en attente quand l’API ne la renvoie plus après l’enregistrement d’un nouvel email', async () => {
+    const vue = await ouvrir(EN_ATTENTE)
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { ...PROFIL, email: 'nouvelle@dramatoons.test', verified: false },
+    })
+
+    await vue.get('#email').setValue('nouvelle@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.find('.adresse-en-attente').exists()).toBe(false)
+  })
+
+  it('redemande le lien pour l’email enregistré non vérifié, même si le champ a été modifié sans être enregistré', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    const vue = await ouvrir({ ...PROFIL, verified: false }, false)
+
+    await vue.get('#email').setValue('pas-enregistree@dramatoons.test')
+    await boutonsRenvoi(vue)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification', {
+      email: 'lecteur@dramatoons.test',
+    })
   })
 })

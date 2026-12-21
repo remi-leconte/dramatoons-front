@@ -133,6 +133,23 @@ describe("VerifyView (lien de vérification de l'email)", () => {
     },
   )
 
+  it.each([false, true])(
+    "dit qu'une adresse en attente est déjà celle d'un autre compte (409), sans inviter à redemander un lien (connecté : %s)",
+    async (connecte) => {
+      vi.mocked(api.post).mockRejectedValue(refusParLApi(409))
+      if (connecte) {
+        useAuthStore().setUser({ id: 1, login: 'lecteur', roles: ['ROLE_USER'], verified: true })
+      }
+
+      const vue = await ouvrir(LIEN)
+
+      expect(vue.text()).toContain('Cette adresse email est déjà utilisée par un autre compte.')
+      expect(vue.text()).not.toContain('redemande')
+      expect(vue.html()).toContain('to="/profile"')
+      expect(router.push).not.toHaveBeenCalled()
+    },
+  )
+
   it.each([429, 500, 503])(
     "invite à réessayer, sans déclarer le lien mort, si l'API répond une autre erreur (%i)",
     async (statut) => {

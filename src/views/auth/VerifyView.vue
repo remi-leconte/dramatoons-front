@@ -17,7 +17,8 @@
       <div v-else-if="errorMessage" class="status-container">
         <p class="alert-error">{{ errorMessage }}</p>
         <div class="auth-footer">
-          <template v-if="authStore.isAuthenticated">
+          <router-link v-if="adressePrise" to="/profile">Aller à mon profil</router-link>
+          <template v-else-if="authStore.isAuthenticated">
             <p>Vous pouvez redemander un lien de vérification depuis votre profil.</p>
             <router-link to="/profile">Aller à mon profil</router-link>
           </template>
@@ -47,6 +48,8 @@ const authStore = useAuthStore()
 const loading = ref(true)
 const errorMessage = ref('')
 const successMessage = ref('')
+// Un nouveau lien n'y changerait rien : l'adresse est à un autre compte
+const adressePrise = ref(false)
 
 onMounted(async () => {
   // L'API a signé tous les paramètres du lien : ils lui sont renvoyés tels quels, dans l'URL
@@ -77,7 +80,10 @@ onMounted(async () => {
       router.push({ path: '/login', query: { status: 'verified' } })
     }
   } catch (error) {
-    if (isAxiosError(error) && [400, 404].includes(error.response?.status ?? 0)) {
+    if (isAxiosError(error) && error.response?.status === 409) {
+      adressePrise.value = true
+      errorMessage.value = 'Cette adresse email est déjà utilisée par un autre compte.'
+    } else if (isAxiosError(error) && [400, 404].includes(error.response?.status ?? 0)) {
       errorMessage.value = 'Ce lien de vérification a expiré ou n’est plus valable.'
     } else if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue, réessayez plus tard.'
