@@ -117,7 +117,9 @@ const handleRegister = async () => {
     }
 
     await api.post<User>('/users', payload)
-    router.push({ path: '/login', query: { status: 'registered' } })
+    // Sans adresse, aucun lien de vérification n'est envoyé
+    const status = payload.email ? 'registered' : 'registeredWithoutEmail'
+    router.push({ path: '/login', query: { status } })
   } catch (error) {
     loginError.value = messageDuChamp(error, 'login')
     emailError.value = messageDuChamp(error, 'email')

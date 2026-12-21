@@ -49,7 +49,10 @@ describe('RegisterView (inscription)', () => {
       email: null,
       plainPassword: 'mon secret de lecture',
     })
-    expect(router.push).toHaveBeenCalledWith({ path: '/login', query: { status: 'registered' } })
+    expect(router.push).toHaveBeenCalledWith({
+      path: '/login',
+      query: { status: 'registeredWithoutEmail' },
+    })
   })
 
   it('affiche l’avertissement sous le champ de l’email, relié au champ pour le lecteur d’écran', () => {
