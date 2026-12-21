@@ -62,6 +62,9 @@
             </div>
           </div>
 
+          <!-- Limite acceptée : une adresse en attente validée entre-temps par un autre compte reste affichée, avec son bouton
+               de renvoi qui n'envoie rien, jusqu'à l'enregistrement d'une autre adresse ; aucune action ne l'annule seule
+               (cas créé seulement après un retour arrière depuis la version qui met des adresses en attente) -->
           <div v-if="adresseEnAttente" class="email-status adresse-en-attente">
             <div class="unverified-container">
               <span class="badge unverified">En attente de validation</span>
