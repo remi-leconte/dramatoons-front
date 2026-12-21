@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { AxiosError, type AxiosResponse } from 'axios'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import LoginView from '@/views/auth/LoginView.vue'
@@ -75,6 +75,7 @@ describe('LoginView (connexion)', () => {
     const reponse = {
       status: 429,
       data: { code: 429, message: 'Too many failed login attempts, please try again in 1 minute.' },
+      headers: new AxiosHeaders({ 'retry-after': '60' }),
     } as AxiosResponse
     vi.mocked(api.post).mockRejectedValue(
       new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, reponse),
@@ -90,6 +91,43 @@ describe('LoginView (connexion)', () => {
     expect(useAuthStore().isAuthenticated).toBe(false)
     expect(router.push).not.toHaveBeenCalled()
   })
+
+  it('donne l’attente annoncée par l’API quand le blocage dure plusieurs minutes', async () => {
+    const reponse = {
+      status: 429,
+      data: {
+        code: 429,
+        message: 'Too many failed login attempts, please try again in 62 minutes.',
+      },
+      headers: new AxiosHeaders({ 'retry-after': '3720' }),
+    } as AxiosResponse
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, reponse),
+    )
+
+    const vue = await seConnecter()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de tentatives de connexion. Réessayez dans 62 minutes.',
+    )
+  })
+
+  it('dit « Réessayez plus tard » quand l’API ne donne pas l’attente', async () => {
+    const reponse = {
+      status: 429,
+      data: { code: 429 },
+      headers: new AxiosHeaders(),
+    } as AxiosResponse
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, reponse),
+    )
+
+    const vue = await seConnecter()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de tentatives de connexion. Réessayez plus tard.',
+    )
+  })
 })
 
 describe('LoginView (messages à l’arrivée sur la page)', () => {
@@ -100,6 +138,26 @@ describe('LoginView (messages à l’arrivée sur la page)', () => {
 
     expect(vue.get('.alert-success').text()).toBe(
       'Votre mot de passe a changé. Veuillez vous reconnecter.',
+    )
+  })
+
+  it('annonce l’email de vérification après une inscription avec une adresse', () => {
+    route.query = { status: 'registered' }
+
+    const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('.alert-success').text()).toBe(
+      'Votre compte a bien été créé ! Un e-mail de vérification vous a été envoyé. Vous pouvez vous connecter.',
+    )
+  })
+
+  it('n’annonce aucun email de vérification après une inscription sans adresse', () => {
+    route.query = { status: 'registeredWithoutEmail' }
+
+    const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('.alert-success').text()).toBe(
+      'Votre compte a bien été créé ! Vous pouvez vous connecter.',
     )
   })
 

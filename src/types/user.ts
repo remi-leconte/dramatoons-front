@@ -10,6 +10,8 @@ export interface User {
   login: string
   // Absent pour un compte sans adresse
   email?: string | null
+  // Adresse saisie qui attend sa validation ; absente s'il n'y en a pas
+  pendingEmail?: string | null
   roles: string[]
   verified?: boolean
   publish?: boolean
@@ -60,7 +62,7 @@ export interface LoginResponse {
 }
 
 export interface RegisterPayload {
-  email: string
+  email: string | null
   plainPassword: string
   login: string
 }

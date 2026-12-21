@@ -1,0 +1,19 @@
+import type { AxiosResponse } from 'axios'
+
+/** Attente d'un refus 429, d'après son en-tête Retry-After (secondes), en minutes entières arrondies au-dessus. */
+function attente(reponse: AxiosResponse): string {
+  const secondes = Number(reponse.headers['retry-after'])
+  if (!Number.isFinite(secondes) || secondes <= 0) return 'plus tard'
+  const minutes = Math.ceil(secondes / 60)
+  return minutes === 1 ? 'dans une minute' : `dans ${minutes} minutes`
+}
+
+/** Message d'un refus 429 de la connexion. */
+export function tropDeTentativesDeConnexion(reponse: AxiosResponse): string {
+  return `Trop de tentatives de connexion. Réessayez ${attente(reponse)}.`
+}
+
+/** Message d'un refus 429 du mot de passe actuel (profil, suppression du compte). */
+export function tropDeTentatives(reponse: AxiosResponse): string {
+  return `Trop de tentatives. Réessayez ${attente(reponse)}.`
+}

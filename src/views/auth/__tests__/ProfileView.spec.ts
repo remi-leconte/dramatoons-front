@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { AxiosError, type AxiosResponse } from 'axios'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ProfileView from '@/views/auth/ProfileView.vue'
+import { AVERTISSEMENT_EMAIL } from '@/services/email'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -19,10 +20,11 @@ vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => router })
 const PROFIL = { id: 12, login: 'lecteur', email: 'lecteur@dramatoons.test', verified: true }
 const ACTUEL = 'mot de passe actuel'
 
-function refus(status: number, data: unknown) {
+function refus(status: number, data: unknown, headers = new AxiosHeaders()) {
   return new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
     status,
     data,
+    headers,
   } as AxiosResponse)
 }
 
@@ -32,7 +34,10 @@ const MOT_DE_PASSE_ACTUEL_INCORRECT = refus(422, {
   ],
 })
 
-async function ouvrir(profil: Partial<typeof PROFIL> = PROFIL, enMemoire = true) {
+async function ouvrir(
+  profil: Partial<typeof PROFIL> & { pendingEmail?: string } = PROFIL,
+  enMemoire = true,
+) {
   vi.mocked(api.get).mockResolvedValue({ data: profil })
   vi.mocked(api.patch).mockResolvedValue({ data: profil })
   useAuthStore().setUser({
@@ -323,7 +328,9 @@ describe('ProfileView (modification du profil)', () => {
 
   it('affiche le blocage après trop de mots de passe actuels faux', async () => {
     const vue = await ouvrir()
-    vi.mocked(api.patch).mockRejectedValue(refus(429, {}))
+    vi.mocked(api.patch).mockRejectedValue(
+      refus(429, {}, new AxiosHeaders({ 'retry-after': '60' })),
+    )
 
     await vue.get('#email').setValue('nouveau@dramatoons.test')
     await vue.get('#currentPassword').setValue(ACTUEL)
@@ -368,7 +375,7 @@ describe('ProfileView (modification du profil)', () => {
   })
 
   it('affiche le blocage dans la fenêtre de suppression après trop de mots de passe actuels faux', async () => {
-    vi.mocked(api.post).mockRejectedValue(refus(429, {}))
+    vi.mocked(api.post).mockRejectedValue(refus(429, {}, new AxiosHeaders({ 'retry-after': '60' })))
     const vue = await ouvrir()
 
     await vue.get('.btn-danger.full-width').trigger('click')
@@ -380,6 +387,47 @@ describe('ProfileView (modification du profil)', () => {
       'Trop de tentatives. Réessayez dans une minute.',
     )
     expect(useAuthStore().userId).toBe(12)
+  })
+
+  it('donne l’attente annoncée par l’API, dans le profil comme dans la fenêtre de suppression', async () => {
+    const blocage = refus(429, {}, new AxiosHeaders({ 'retry-after': '3720' }))
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(blocage)
+    vi.mocked(api.post).mockRejectedValue(blocage)
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.error-alert').text()).toBe('Trop de tentatives. Réessayez dans 62 minutes.')
+
+    await vue.get('.btn-danger.full-width').trigger('click')
+    await vue.get('#deletePassword').setValue(ACTUEL)
+    await vue.get('.modal-content').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.modal-content .error-alert').text()).toBe(
+      'Trop de tentatives. Réessayez dans 62 minutes.',
+    )
+  })
+
+  it('dit « Réessayez plus tard » quand l’API ne donne pas l’attente, dans le profil comme dans la fenêtre de suppression', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(refus(429, {}))
+    vi.mocked(api.post).mockRejectedValue(refus(429, {}))
+
+    await vue.get('#email').setValue('nouveau@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.error-alert').text()).toBe('Trop de tentatives. Réessayez plus tard.')
+
+    await vue.get('.btn-danger.full-width').trigger('click')
+    await vue.get('#deletePassword').setValue(ACTUEL)
+    await vue.get('.modal-content').trigger('submit')
+    await flushPromises()
+    expect(vue.get('.modal-content .error-alert').text()).toBe(
+      'Trop de tentatives. Réessayez plus tard.',
+    )
   })
 })
 
@@ -442,13 +490,74 @@ describe('ProfileView (arrivée depuis une action qui demande un email validé)'
   })
 })
 
-describe('ProfileView (compte sans email, préparation de l’email facultatif)', () => {
+describe('ProfileView (email facultatif)', () => {
   const SANS_EMAIL = { id: 12, login: 'lecteur', verified: false }
 
-  it('le champ de l’email est obligatoire quand une adresse est enregistrée', async () => {
+  it('n’affiche pas l’avertissement tant que le champ de l’email n’est pas touché', async () => {
     const vue = await ouvrir()
 
-    expect(vue.get('#email').attributes('required')).toBeDefined()
+    expect(vue.find('#email-aide').exists()).toBe(false)
+    expect(vue.get('#email').attributes('aria-describedby')).toBeUndefined()
+    expect(vue.text()).not.toContain(AVERTISSEMENT_EMAIL)
+  })
+
+  it('affiche l’avertissement dès que le champ change ou est vidé, et le retire s’il revient à l’adresse enregistrée', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#email').setValue('autre@dramatoons.test')
+    expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
+    expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide')
+
+    await vue.get('#email').setValue('')
+    expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
+
+    await vue.get('#email').setValue(PROFIL.email)
+    expect(vue.find('#email-aide').exists()).toBe(false)
+  })
+
+  it('un compte sans email voit l’avertissement quand il commence à saisir une adresse', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    expect(vue.find('#email-aide').exists()).toBe(false)
+    await vue.get('#email').setValue('ajoute@dramatoons.test')
+    expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
+  })
+
+  it('retire l’email : champ non obligatoire, envoyé null avec le mot de passe actuel, puis « Aucune adresse email » sans avertissement', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockResolvedValue({ data: SANS_EMAIL })
+
+    expect(vue.get('#email').attributes('required')).toBeUndefined()
+    await vue.get('#email').setValue('')
+    expect(vue.get('#currentPassword').attributes('required')).toBeDefined()
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: null,
+      currentPassword: ACTUEL,
+    })
+    expect(vue.text()).toContain('Profil mis à jour avec succès !')
+    expect(vue.text()).toContain('Aucune adresse email')
+    expect(vue.find('#email-aide').exists()).toBe(false)
+    expect(useAuthStore().emailValide).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('un retrait refusé pour un mot de passe actuel faux affiche le refus sous le champ et garde l’adresse affichée comme enregistrée', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(MOT_DE_PASSE_ACTUEL_INCORRECT)
+
+    await vue.get('#email').setValue('')
+    await vue.get('#currentPassword').setValue('faux')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.text()).toContain('Le mot de passe actuel est incorrect.')
+    expect(vue.text()).toContain('Email vérifié')
+    expect(vue.text()).not.toContain('Aucune adresse email')
   })
 
   it('un compte sans email change son login : le champ n’est pas obligatoire, et l’email est envoyé null', async () => {
@@ -503,5 +612,112 @@ describe('ProfileView (compte sans email, préparation de l’email facultatif)'
     expect(vue.text()).not.toContain(
       'Vous devez valider votre adresse email pour effectuer cette action.',
     )
+  })
+})
+
+describe('ProfileView (adresse en attente de validation)', () => {
+  const EN_ATTENTE = { ...PROFIL, pendingEmail: 'attente@dramatoons.test' }
+
+  function boutonsRenvoi(vue: Awaited<ReturnType<typeof ouvrir>>) {
+    return vue
+      .findAll('button')
+      .filter((bouton) => bouton.text() === 'Renvoyer le lien de validation')
+  }
+
+  it('affiche l’adresse en attente avec sa mention, à part de l’email validé du compte', async () => {
+    const vue = await ouvrir(EN_ATTENTE)
+
+    expect(vue.get('.adresse-en-attente').text()).toContain('En attente de validation')
+    expect(vue.get('.adresse-en-attente').text()).toContain('attente@dramatoons.test')
+    expect(vue.text()).toContain('✓ Email vérifié')
+    expect((vue.get('#email').element as HTMLInputElement).value).toBe('lecteur@dramatoons.test')
+  })
+
+  it('redemande le lien pour l’adresse en attente', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    const vue = await ouvrir(EN_ATTENTE)
+
+    await vue.get('.adresse-en-attente button').trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification', {
+      email: 'attente@dramatoons.test',
+    })
+    expect(vue.text()).toContain(
+      'Un nouveau lien de validation a été envoyé sur votre adresse email.',
+    )
+  })
+
+  it('un compte sans email affiche « Aucune adresse email » et l’adresse en attente, avec un seul bouton de renvoi', async () => {
+    const vue = await ouvrir(
+      { id: 12, login: 'lecteur', verified: false, pendingEmail: 'attente@dramatoons.test' },
+      false,
+    )
+
+    expect(vue.text()).toContain('Aucune adresse email')
+    expect(vue.get('.adresse-en-attente').text()).toContain('attente@dramatoons.test')
+    expect(boutonsRenvoi(vue)).toHaveLength(1)
+  })
+
+  it('un email non vérifié avec une adresse en attente n’a qu’un bouton de renvoi, qui vise l’adresse en attente', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    const vue = await ouvrir({ ...EN_ATTENTE, verified: false }, false)
+
+    expect(vue.text()).toContain('⚠ Email non vérifié')
+    expect(boutonsRenvoi(vue)).toHaveLength(1)
+    await boutonsRenvoi(vue)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification', {
+      email: 'attente@dramatoons.test',
+    })
+  })
+
+  it('un compte sans email mais avec une adresse en attente, renvoyé au profil, lit qu’il doit valider son adresse', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(
+      { id: 12, login: 'lecteur', verified: false, pendingEmail: 'attente@dramatoons.test' },
+      false,
+    )
+
+    expect(vue.text()).toContain(
+      'Vous devez valider votre adresse email pour effectuer cette action.',
+    )
+    expect(vue.text()).not.toContain('Ajoutez une adresse email')
+  })
+
+  it('n’affiche rien de plus sans adresse en attente', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.find('.adresse-en-attente').exists()).toBe(false)
+    expect(vue.text()).not.toContain('En attente de validation')
+  })
+
+  it('retire l’adresse en attente quand l’API ne la renvoie plus après l’enregistrement d’un nouvel email', async () => {
+    const vue = await ouvrir(EN_ATTENTE)
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { ...PROFIL, email: 'nouvelle@dramatoons.test', verified: false },
+    })
+
+    await vue.get('#email').setValue('nouvelle@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.find('.adresse-en-attente').exists()).toBe(false)
+  })
+
+  it('redemande le lien pour l’email enregistré non vérifié, même si le champ a été modifié sans être enregistré', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    const vue = await ouvrir({ ...PROFIL, verified: false }, false)
+
+    await vue.get('#email').setValue('pas-enregistree@dramatoons.test')
+    await boutonsRenvoi(vue)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification', {
+      email: 'lecteur@dramatoons.test',
+    })
   })
 })

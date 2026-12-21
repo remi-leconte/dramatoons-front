@@ -7,12 +7,9 @@ const LONGUEUR_MAX = 1000
  * que de l'API : messageDuChamp() de validation.ts.
  */
 export function erreurDeLongueur(motDePasse: string): string {
-  // Compte en points de code, comme l'API, et non en unités UTF-16 comme .length
-  const longueur = [...motDePasse].length
+  // Compte comme l'API : en points de code, et non en unités UTF-16 comme .length, accents mis en NFC
+  const longueur = [...motDePasse.normalize('NFC')].length
   if (longueur < LONGUEUR_MIN) return 'Le mot de passe doit contenir au moins 15 caractères.'
   if (longueur > LONGUEUR_MAX) return 'Le mot de passe doit contenir au plus 1 000 caractères.'
   return ''
 }
-
-/** Message d'un refus 429 du mot de passe actuel. */
-export const TROP_DE_TENTATIVES = 'Trop de tentatives. Réessayez dans une minute.'

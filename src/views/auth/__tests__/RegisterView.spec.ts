@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import RegisterView from '@/views/auth/RegisterView.vue'
+import { AVERTISSEMENT_EMAIL } from '@/services/email'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -31,6 +32,34 @@ describe('RegisterView (inscription)', () => {
       email: 'nouveau@dramatoons.test',
       plainPassword: 'mon secret de lecture',
     })
+  })
+
+  it('inscrit sans email : champ facultatif, envoyé null', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: {} })
+    const vue = mount(RegisterView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('#email').attributes('required')).toBeUndefined()
+    await vue.get('#username').setValue('nouveau')
+    await vue.get('#password').setValue('mon secret de lecture')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users', {
+      login: 'nouveau',
+      email: null,
+      plainPassword: 'mon secret de lecture',
+    })
+    expect(router.push).toHaveBeenCalledWith({
+      path: '/login',
+      query: { status: 'registeredWithoutEmail' },
+    })
+  })
+
+  it('affiche l’avertissement sous le champ de l’email, relié au champ pour le lecteur d’écran', () => {
+    const vue = mount(RegisterView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
+    expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide')
   })
 
   async function inscrire(motDePasse: string) {
@@ -130,7 +159,7 @@ describe('RegisterView (inscription)', () => {
 
     expect(vue.get('#email-erreur').text()).toBe('Cette adresse email est déjà utilisée.')
     expect(vue.get('#email').attributes('aria-invalid')).toBe('true')
-    expect(vue.get('#email').attributes('aria-describedby')).toBe('email-erreur')
+    expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide email-erreur')
     expect(vue.find('#username-erreur').exists()).toBe(false)
     expect(vue.find('.alert-error').exists()).toBe(false)
   })
