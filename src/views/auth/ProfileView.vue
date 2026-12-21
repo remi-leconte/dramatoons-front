@@ -5,7 +5,7 @@
 
       <div v-if="emailAValider" class="error-alert">
         {{
-          emailEnregistre
+          emailEnregistre || adresseEnAttente
             ? 'Vous devez valider votre adresse email pour effectuer cette action.'
             : 'Ajoutez une adresse email, puis validez-la, pour effectuer cette action.'
         }}
@@ -49,11 +49,31 @@
             <span v-else-if="form.verified" class="badge verified"> ✓ Email vérifié </span>
             <div v-else class="unverified-container">
               <span class="badge unverified">⚠ Email non vérifié</span>
+              <!-- Avec une adresse en attente, seule celle-ci peut être validée : l'API n'envoie rien à cet email -->
+              <button
+                v-if="!adresseEnAttente"
+                type="button"
+                class="btn-link"
+                :disabled="sendingVerification || loading || deleting"
+                @click="handleResendVerification(emailEnregistre)"
+              >
+                {{ sendingVerification ? 'Envoi...' : 'Renvoyer le lien de validation' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Limite acceptée : une adresse en attente validée entre-temps par un autre compte reste affichée, avec son bouton
+               de renvoi qui n'envoie rien, jusqu'à l'enregistrement d'une autre adresse ; aucune action ne l'annule seule
+               (cas créé seulement après un retour arrière depuis la version qui met des adresses en attente) -->
+          <div v-if="adresseEnAttente" class="email-status adresse-en-attente">
+            <div class="unverified-container">
+              <span class="badge unverified">En attente de validation</span>
+              <span class="adresse">{{ adresseEnAttente }}</span>
               <button
                 type="button"
                 class="btn-link"
                 :disabled="sendingVerification || loading || deleting"
-                @click="handleResendVerification"
+                @click="handleResendVerification(adresseEnAttente)"
               >
                 {{ sendingVerification ? 'Envoi...' : 'Renvoyer le lien de validation' }}
               </button>
@@ -187,6 +207,8 @@ const deletePasswordError = ref('')
 const deleteError = ref('')
 // Email enregistré, vide s'il n'y en a pas : le changer demande le mot de passe actuel
 const emailEnregistre = ref('')
+// Adresse qui attend sa validation, vide s'il n'y en a pas : son lien la fera devenir l'email du compte
+const adresseEnAttente = ref('')
 
 const form = ref<ProfileForm>({
   id: undefined,
@@ -224,6 +246,7 @@ onMounted(async () => {
     form.value.login = data.login
     form.value.email = data.email ?? ''
     emailEnregistre.value = data.email ?? ''
+    adresseEnAttente.value = data.pendingEmail ?? ''
     form.value.verified = data.verified ?? false
     retenirEtatEmail(form.value.verified)
   } catch (error) {
@@ -270,6 +293,7 @@ const handleUpdateProfile = async () => {
     form.value.login = data.login
     form.value.email = data.email ?? ''
     emailEnregistre.value = data.email ?? ''
+    adresseEnAttente.value = data.pendingEmail ?? ''
 
     // Un nouveau mot de passe ou un nouveau login coupe la session côté API, celle-ci comprise
     if (passwordChanged) {
@@ -301,15 +325,13 @@ const handleUpdateProfile = async () => {
   }
 }
 
-const handleResendVerification = async () => {
+const handleResendVerification = async (adresse: string) => {
   sendingVerification.value = true
   errorMessage.value = ''
   infoMessage.value = ''
 
   try {
-    await api.post<{ message?: string }>('/users/resend-verification', {
-      email: form.value.email,
-    })
+    await api.post<{ message?: string }>('/users/resend-verification', { email: adresse })
 
     infoMessage.value = 'Un nouveau lien de validation a été envoyé sur votre adresse email.'
   } catch (error) {
@@ -454,6 +476,11 @@ const handleDeleteAccount = async () => {
   background: rgba(230, 126, 34, 0.15);
   color: #e67e22;
   border: 1px solid rgba(230, 126, 34, 0.3);
+}
+
+.adresse {
+  color: #ddd;
+  overflow-wrap: anywhere;
 }
 
 .unverified-container {
