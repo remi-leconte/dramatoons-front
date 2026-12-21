@@ -60,7 +60,7 @@ export interface LoginResponse {
 }
 
 export interface RegisterPayload {
-  email: string
+  email: string | null
   plainPassword: string
   login: string
 }

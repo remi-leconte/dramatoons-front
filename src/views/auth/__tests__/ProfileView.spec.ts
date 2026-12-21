@@ -5,6 +5,7 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ProfileView from '@/views/auth/ProfileView.vue'
+import { AVERTISSEMENT_EMAIL } from '@/services/email'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -442,13 +443,74 @@ describe('ProfileView (arrivée depuis une action qui demande un email validé)'
   })
 })
 
-describe('ProfileView (compte sans email, préparation de l’email facultatif)', () => {
+describe('ProfileView (email facultatif)', () => {
   const SANS_EMAIL = { id: 12, login: 'lecteur', verified: false }
 
-  it('le champ de l’email est obligatoire quand une adresse est enregistrée', async () => {
+  it('n’affiche pas l’avertissement tant que le champ de l’email n’est pas touché', async () => {
     const vue = await ouvrir()
 
-    expect(vue.get('#email').attributes('required')).toBeDefined()
+    expect(vue.find('#email-aide').exists()).toBe(false)
+    expect(vue.get('#email').attributes('aria-describedby')).toBeUndefined()
+    expect(vue.text()).not.toContain(AVERTISSEMENT_EMAIL)
+  })
+
+  it('affiche l’avertissement dès que le champ change ou est vidé, et le retire s’il revient à l’adresse enregistrée', async () => {
+    const vue = await ouvrir()
+
+    await vue.get('#email').setValue('autre@dramatoons.test')
+    expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
+    expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide')
+
+    await vue.get('#email').setValue('')
+    expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
+
+    await vue.get('#email').setValue(PROFIL.email)
+    expect(vue.find('#email-aide').exists()).toBe(false)
+  })
+
+  it('un compte sans email voit l’avertissement quand il commence à saisir une adresse', async () => {
+    const vue = await ouvrir(SANS_EMAIL, false)
+
+    expect(vue.find('#email-aide').exists()).toBe(false)
+    await vue.get('#email').setValue('ajoute@dramatoons.test')
+    expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
+  })
+
+  it('retire l’email : champ non obligatoire, envoyé null avec le mot de passe actuel, puis « Aucune adresse email » sans avertissement', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockResolvedValue({ data: SANS_EMAIL })
+
+    expect(vue.get('#email').attributes('required')).toBeUndefined()
+    await vue.get('#email').setValue('')
+    expect(vue.get('#currentPassword').attributes('required')).toBeDefined()
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/12', {
+      login: 'lecteur',
+      email: null,
+      currentPassword: ACTUEL,
+    })
+    expect(vue.text()).toContain('Profil mis à jour avec succès !')
+    expect(vue.text()).toContain('Aucune adresse email')
+    expect(vue.find('#email-aide').exists()).toBe(false)
+    expect(useAuthStore().emailValide).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('un retrait refusé pour un mot de passe actuel faux affiche le refus sous le champ et garde l’adresse affichée comme enregistrée', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(MOT_DE_PASSE_ACTUEL_INCORRECT)
+
+    await vue.get('#email').setValue('')
+    await vue.get('#currentPassword').setValue('faux')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.text()).toContain('Le mot de passe actuel est incorrect.')
+    expect(vue.text()).toContain('Email vérifié')
+    expect(vue.text()).not.toContain('Aucune adresse email')
   })
 
   it('un compte sans email change son login : le champ n’est pas obligatoire, et l’email est envoyé null', async () => {

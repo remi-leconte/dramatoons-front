@@ -103,6 +103,26 @@ describe('LoginView (messages à l’arrivée sur la page)', () => {
     )
   })
 
+  it('annonce l’email de vérification après une inscription avec une adresse', () => {
+    route.query = { status: 'registered' }
+
+    const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('.alert-success').text()).toBe(
+      'Votre compte a bien été créé ! Un e-mail de vérification vous a été envoyé. Vous pouvez vous connecter.',
+    )
+  })
+
+  it('n’annonce aucun email de vérification après une inscription sans adresse', () => {
+    route.query = { status: 'registeredWithoutEmail' }
+
+    const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('.alert-success').text()).toBe(
+      'Votre compte a bien été créé ! Vous pouvez vous connecter.',
+    )
+  })
+
   it('garde le message du changement de login', () => {
     route.query = { status: 'modifiedLogin' }
 

@@ -39,9 +39,10 @@
             v-model="form.email"
             type="email"
             autocomplete="email"
-            :required="emailEnregistre !== ''"
             :disabled="loading || deleting"
+            :aria-describedby="emailModifie ? 'email-aide' : undefined"
           />
+          <p v-if="emailModifie" id="email-aide" class="aide">{{ AVERTISSEMENT_EMAIL }}</p>
 
           <div class="email-status">
             <span v-if="!emailEnregistre" class="badge aucune">Aucune adresse email</span>
@@ -158,7 +159,7 @@ import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur, TROP_DE_TENTATIVES } from '@/services/motDePasse'
 import { messageDuChamp } from '@/services/validation'
-import { adresseOuNull } from '@/services/email'
+import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 
 interface ProfileForm {
   id?: number
@@ -207,11 +208,10 @@ const retenirEtatEmail = (verified: boolean) => {
   if (authStore.user) authStore.setUser({ ...authStore.user, verified })
 }
 
+const emailModifie = computed(() => form.value.email !== emailEnregistre.value)
+
 const motDePasseActuelExige = computed(
-  () =>
-    form.value.newPassword !== '' ||
-    form.value.email !== emailEnregistre.value ||
-    form.value.login !== authStore.login,
+  () => form.value.newPassword !== '' || emailModifie.value || form.value.login !== authStore.login,
 )
 
 onMounted(async () => {
@@ -390,6 +390,12 @@ const handleDeleteAccount = async () => {
   border-radius: 4px;
   color: white;
   box-sizing: border-box;
+}
+
+.aide {
+  margin: 6px 0 0 2px;
+  color: #aaa;
+  font-size: 0.85rem;
 }
 
 .input-group input:focus {

@@ -87,7 +87,9 @@ const handleUpdate = async () => {
     if (emailChanged) {
       initialEmail.value = email ?? ''
       alert(
-        'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse.',
+        email
+          ? 'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse.'
+          : "Modifications enregistrées. Le compte n'a plus d'adresse e-mail.",
       )
     } else {
       alert('Modifications enregistrées.')
@@ -139,12 +141,7 @@ onMounted(() => fetchData())
         </div>
         <div class="field">
           <label>Email :</label>
-          <input
-            v-model="user.email"
-            type="email"
-            class="app-input-field"
-            :required="initialEmail !== ''"
-          />
+          <input v-model="user.email" type="email" class="app-input-field" />
         </div>
 
         <div v-if="isAdmin" class="field">

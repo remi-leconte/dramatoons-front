@@ -14,8 +14,8 @@
       <p>Nous collectons uniquement les informations nécessaires au fonctionnement du service :</p>
       <ul>
         <li>
-          <strong>Informations de compte :</strong> Identifiants de connexion (adresse e-mail, nom
-          d'utilisateur) lors de l'inscription.
+          <strong>Informations de compte :</strong> nom d'utilisateur, et adresse e-mail si vous la
+          donnez (elle sert à récupérer votre mot de passe).
         </li>
         <li>
           <strong>Données d'utilisation :</strong> Progression de lecture (statut de lecture,

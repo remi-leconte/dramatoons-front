@@ -82,6 +82,7 @@ const form = ref<LoginForm>({
 
 type AuthStatusQuery =
   | 'registered'
+  | 'registeredWithoutEmail'
   | 'verified'
   | 'modifiedLogin'
   | 'modifiedPassword'
@@ -93,6 +94,8 @@ watch(
     if (newStatus === 'registered') {
       infoMessage.value =
         'Votre compte a bien été créé ! Un e-mail de vérification vous a été envoyé. Vous pouvez vous connecter.'
+    } else if (newStatus === 'registeredWithoutEmail') {
+      infoMessage.value = 'Votre compte a bien été créé ! Vous pouvez vous connecter.'
     } else if (newStatus === 'verified') {
       infoMessage.value =
         'Votre adresse e-mail a été validée avec succès ! Vous pouvez maintenant vous connecter.'
