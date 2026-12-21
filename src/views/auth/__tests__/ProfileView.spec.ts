@@ -629,6 +629,20 @@ describe('ProfileView (adresse en attente de validation)', () => {
     })
   })
 
+  it('un compte sans email mais avec une adresse en attente, renvoyé au profil, lit qu’il doit valider son adresse', async () => {
+    route.query = { raison: 'email-a-valider' }
+
+    const vue = await ouvrir(
+      { id: 12, login: 'lecteur', verified: false, pendingEmail: 'attente@dramatoons.test' },
+      false,
+    )
+
+    expect(vue.text()).toContain(
+      'Vous devez valider votre adresse email pour effectuer cette action.',
+    )
+    expect(vue.text()).not.toContain('Ajoutez une adresse email')
+  })
+
   it('n’affiche rien de plus sans adresse en attente', async () => {
     const vue = await ouvrir()
 

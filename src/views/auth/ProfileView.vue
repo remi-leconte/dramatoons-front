@@ -5,7 +5,7 @@
 
       <div v-if="emailAValider" class="error-alert">
         {{
-          emailEnregistre
+          emailEnregistre || adresseEnAttente
             ? 'Vous devez valider votre adresse email pour effectuer cette action.'
             : 'Ajoutez une adresse email, puis validez-la, pour effectuer cette action.'
         }}
