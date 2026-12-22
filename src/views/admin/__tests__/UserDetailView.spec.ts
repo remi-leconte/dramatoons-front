@@ -161,6 +161,22 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     expect(vue.get('.adresse-en-attente').text()).toContain('attente@dramatoons.test')
   })
 
+  it("une adresse retapée avec d'autres majuscules, enregistrée telle quelle par l'API sans adresse en attente, n'annonce aucun email de vérification", async () => {
+    const vue = await afficher()
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { id: 4, login: 'lecteur', email: 'Ancien@dramatoons.test', roles: ['ROLE_USER'] },
+    })
+
+    await vue.get('input[type="email"]').setValue('Ancien@dramatoons.test')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledExactlyOnceWith('Modifications enregistrées.')
+    expect((vue.get('input[type="email"]').element as HTMLInputElement).value).toBe(
+      'Ancien@dramatoons.test',
+    )
+  })
+
   it("un enregistrement refusé par l'API n'annonce aucun email de vérification", async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const vue = await afficher()

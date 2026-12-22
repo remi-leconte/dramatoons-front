@@ -87,13 +87,13 @@ const handleUpdate = async () => {
     user.value.email = data.email ?? ''
     user.value.pendingEmail = data.pendingEmail ?? null
 
-    if (emailChanged) {
-      initialEmail.value = data.email ?? ''
+    initialEmail.value = data.email ?? ''
+    if (email && data.pendingEmail === email && emailChanged) {
       alert(
-        email
-          ? 'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse, qui attend sa validation.'
-          : "Modifications enregistrées. Le compte n'a plus d'adresse e-mail.",
+        'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse, qui attend sa validation.',
       )
+    } else if (!email && emailChanged) {
+      alert("Modifications enregistrées. Le compte n'a plus d'adresse e-mail.")
     } else {
       alert('Modifications enregistrées.')
     }
