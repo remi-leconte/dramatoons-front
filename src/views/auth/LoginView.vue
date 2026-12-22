@@ -11,7 +11,41 @@
         {{ errorMessage }}
       </div>
 
-      <form @submit.prevent="handleLogin">
+      <form v-if="motDePasseFuite" @submit.prevent="changerMotDePasse">
+        <div class="alert-fuite">
+          Votre mot de passe figure dans une fuite de données connue. Choisissez-en un nouveau pour
+          protéger votre compte.
+        </div>
+
+        <div class="input-group">
+          <label for="nouveauMotDePasse">Nouveau mot de passe</label>
+          <ChampMotDePasse
+            id="nouveauMotDePasse"
+            v-model="nouveauMotDePasse"
+            autocomplete="new-password"
+            required
+            :disabled="loading"
+            :erreur="erreurNouveauMotDePasse"
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="confirmation">Confirmez le mot de passe</label>
+          <ChampMotDePasse
+            id="confirmation"
+            v-model="confirmation"
+            autocomplete="new-password"
+            required
+            :disabled="loading"
+          />
+        </div>
+
+        <button type="submit" class="btn-primary full-width" :disabled="loading">
+          {{ loading ? 'Modification...' : 'Changer le mot de passe' }}
+        </button>
+      </form>
+
+      <form v-else @submit.prevent="handleLogin">
         <div class="input-group">
           <label for="identifier">Nom d'utilisateur</label>
           <input
@@ -54,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import type { LoginPayload, LoginResponse } from '@/types'
+import type { LoginPayload, LoginResponse, MotDePasseFuitePayload } from '@/types'
 import { ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRouter, useRoute } from 'vue-router'
@@ -62,12 +96,18 @@ import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { tropDeTentativesDeConnexion } from '@/services/tentatives'
+import { erreurDeLongueur } from '@/services/motDePasse'
+import { messageDuChamp } from '@/services/validation'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 
 const loading = ref(false)
+const motDePasseFuite = ref(false)
+const nouveauMotDePasse = ref('')
+const confirmation = ref('')
+const erreurNouveauMotDePasse = ref('')
 const errorMessage = ref('')
 const infoMessage = ref('')
 
@@ -111,26 +151,82 @@ watch(
   { immediate: true },
 )
 
+const ouvrirSession = async (motDePasse: string) => {
+  const response = await api.post<LoginResponse>(
+    '/session/login',
+    {
+      login: form.value.identifier,
+      password: motDePasse,
+    } satisfies LoginPayload,
+    {
+      headers: { 'Content-Type': 'application/json' },
+    },
+  )
+  authStore.setUser(response.data.user)
+  router.push('/')
+}
+
 const handleLogin = async () => {
   loading.value = true
   errorMessage.value = ''
 
   try {
-    const response = await api.post<LoginResponse>(
-      '/session/login',
-      {
-        login: form.value.identifier,
-        password: form.value.password,
-      } satisfies LoginPayload,
-      {
-        headers: { 'Content-Type': 'application/json' },
-      },
-    )
-    authStore.setUser(response.data.user)
-    router.push('/')
+    await ouvrirSession(form.value.password)
   } catch (error) {
     if (isAxiosError(error) && error.response) {
       if (error.response.status === 401) {
+        errorMessage.value = 'Identifiants incorrects. Veuillez réessayer.'
+      } else if (error.response.status === 403) {
+        infoMessage.value = ''
+        motDePasseFuite.value = true
+      } else if (error.response.status === 429) {
+        errorMessage.value = tropDeTentativesDeConnexion(error.response)
+      } else {
+        errorMessage.value = 'Une erreur est survenue.'
+      }
+    } else {
+      errorMessage.value = 'Impossible de joindre le serveur.'
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+const retourALaConnexion = () => {
+  motDePasseFuite.value = false
+  form.value.password = ''
+  nouveauMotDePasse.value = ''
+  confirmation.value = ''
+}
+
+const changerMotDePasse = async () => {
+  errorMessage.value = ''
+  erreurNouveauMotDePasse.value = ''
+
+  if (nouveauMotDePasse.value !== confirmation.value) {
+    errorMessage.value = 'Les mots de passe ne correspondent pas.'
+    return
+  }
+
+  erreurNouveauMotDePasse.value = erreurDeLongueur(nouveauMotDePasse.value)
+  if (erreurNouveauMotDePasse.value) return
+
+  loading.value = true
+
+  try {
+    await api.post('/users/mot-de-passe-fuite', {
+      login: form.value.identifier,
+      currentPassword: form.value.password,
+      password: nouveauMotDePasse.value,
+    } satisfies MotDePasseFuitePayload)
+  } catch (error) {
+    loading.value = false
+    erreurNouveauMotDePasse.value = messageDuChamp(error, 'password')
+    if (erreurNouveauMotDePasse.value) return
+
+    if (isAxiosError(error) && error.response) {
+      if (error.response.status === 401) {
+        retourALaConnexion()
         errorMessage.value = 'Identifiants incorrects. Veuillez réessayer.'
       } else if (error.response.status === 429) {
         errorMessage.value = tropDeTentativesDeConnexion(error.response)
@@ -140,6 +236,15 @@ const handleLogin = async () => {
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
     }
+    return
+  }
+
+  try {
+    await ouvrirSession(nouveauMotDePasse.value)
+  } catch {
+    // Le mot de passe est changé : il ne reste qu'à se connecter avec lui
+    retourALaConnexion()
+    infoMessage.value = 'Votre mot de passe a été modifié avec succès.'
   } finally {
     loading.value = false
   }
@@ -215,6 +320,17 @@ const handleLogin = async () => {
 
 .auth-footer a:hover {
   color: #e50914;
+}
+
+.alert-fuite {
+  background-color: rgba(251, 197, 49, 0.1);
+  border: 1px solid #fbc531;
+  color: #fbc531;
+  padding: 12px;
+  border-radius: 4px;
+  margin-bottom: 1.5rem;
+  font-size: 0.95rem;
+  text-align: left;
 }
 
 .alert-success {

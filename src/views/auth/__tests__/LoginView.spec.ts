@@ -130,6 +130,194 @@ describe('LoginView (connexion)', () => {
   })
 })
 
+function refus(status: number, data: unknown, headers = new AxiosHeaders()) {
+  return new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+    status,
+    data,
+    headers,
+  } as AxiosResponse)
+}
+
+async function arriverSurLeChangement() {
+  vi.mocked(api.post).mockRejectedValueOnce(
+    refus(403, {
+      code: 403,
+      message: 'Votre mot de passe figure dans une fuite de données connue.',
+    }),
+  )
+  return seConnecter()
+}
+
+async function choisir(
+  vue: Awaited<ReturnType<typeof seConnecter>>,
+  nouveau: string,
+  confirmation = nouveau,
+) {
+  await vue.get('#nouveauMotDePasse').setValue(nouveau)
+  await vue.get('#confirmation').setValue(confirmation)
+  await vue.get('form').trigger('submit')
+  await flushPromises()
+}
+
+const NOUVEAU = 'un nouveau mot de passe'
+
+describe('LoginView (mot de passe fuité)', () => {
+  it('demande un nouveau mot de passe quand le mot de passe a fuité, sans se connecter', async () => {
+    const vue = await arriverSurLeChangement()
+
+    expect(vue.get('.alert-fuite').text()).toBe(
+      'Votre mot de passe figure dans une fuite de données connue. Choisissez-en un nouveau pour protéger votre compte.',
+    )
+    expect(vue.get('label[for="nouveauMotDePasse"]').text()).toBe('Nouveau mot de passe')
+    expect(vue.get('label[for="confirmation"]').text()).toBe('Confirmez le mot de passe')
+    expect(vue.get('#nouveauMotDePasse').attributes('autocomplete')).toBe('new-password')
+    expect(vue.get('#confirmation').attributes('autocomplete')).toBe('new-password')
+    expect(vue.get('button[type="submit"]').text()).toBe('Changer le mot de passe')
+    expect(vue.find('#password').exists()).toBe(false)
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('change le mot de passe puis se connecte avec le nouveau et mène à l’accueil', async () => {
+    const user = { id: 7, login: 'lecteur', roles: ['ROLE_USER'], verified: true }
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ data: null })
+      .mockResolvedValueOnce({ data: { user } })
+
+    await choisir(vue, NOUVEAU)
+
+    expect(api.post).toHaveBeenNthCalledWith(2, '/users/mot-de-passe-fuite', {
+      login: 'lecteur',
+      currentPassword: 'secret',
+      password: NOUVEAU,
+    })
+    expect(api.post).toHaveBeenNthCalledWith(
+      3,
+      '/session/login',
+      { login: 'lecteur', password: NOUVEAU },
+      { headers: { 'Content-Type': 'application/json' } },
+    )
+    expect(useAuthStore().user).toEqual(user)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it('refuse deux champs différents, sans appel à l’API', async () => {
+    const vue = await arriverSurLeChangement()
+
+    await choisir(vue, NOUVEAU, 'un autre mot de passe')
+
+    expect(vue.get('.error-alert').text()).toBe('Les mots de passe ne correspondent pas.')
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuse un mot de passe trop court sous le champ, sans appel à l’API', async () => {
+    const vue = await arriverSurLeChangement()
+
+    await choisir(vue, 'court')
+
+    expect(vue.get('#nouveauMotDePasse-erreur').text()).toBe(
+      'Le mot de passe doit contenir au moins 15 caractères.',
+    )
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('affiche sous le champ le refus de l’API (mot de passe fuité ou identique à l’ancien) et reste sur l’écran', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refus(422, {
+        violations: [
+          {
+            propertyPath: 'password',
+            message: "Choisissez un mot de passe différent de l'actuel.",
+          },
+        ],
+      }),
+    )
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('#nouveauMotDePasse-erreur').text()).toBe(
+      "Choisissez un mot de passe différent de l'actuel.",
+    )
+    expect(vue.find('.error-alert').exists()).toBe(false)
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(true)
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('signale trop de tentatives et reste sur l’écran', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refus(429, { title: 'Too Many Requests' }, new AxiosHeaders({ 'retry-after': '60' })),
+    )
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de tentatives de connexion. Réessayez dans une minute.',
+    )
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(true)
+  })
+
+  it('revient au formulaire de connexion si les identifiants sont refusés', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post).mockRejectedValueOnce(refus(401, { detail: 'Identifiants incorrects.' }))
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('.error-alert').text()).toBe('Identifiants incorrects. Veuillez réessayer.')
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(false)
+    expect((vue.get('#identifier').element as HTMLInputElement).value).toBe('lecteur')
+    expect((vue.get('#password').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('signale une erreur du serveur pendant le changement et reste sur l’écran', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post).mockRejectedValueOnce(refus(500, {}))
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('.error-alert').text()).toBe('Une erreur est survenue.')
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(true)
+    expect(useAuthStore().isAuthenticated).toBe(false)
+  })
+
+  it('signale un serveur injoignable pendant le changement et reste sur l’écran', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post).mockRejectedValueOnce(new AxiosError('Réseau', AxiosError.ERR_NETWORK))
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('.error-alert').text()).toBe('Impossible de joindre le serveur.')
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(true)
+  })
+
+  it('retire le message d’arrivée sur la page quand le mot de passe a fuité', async () => {
+    route.query = { status: 'modifiedPassword' }
+
+    const vue = await arriverSurLeChangement()
+
+    expect(vue.find('.alert-success').exists()).toBe(false)
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(true)
+  })
+
+  it('invite à se connecter avec le nouveau mot de passe si la connexion qui suit le changement échoue', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ data: null })
+      .mockRejectedValueOnce(new AxiosError('Réseau', AxiosError.ERR_NETWORK))
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('.alert-success').text()).toBe('Votre mot de passe a été modifié avec succès.')
+    expect(vue.find('#password').exists()).toBe(true)
+    expect(useAuthStore().isAuthenticated).toBe(false)
+  })
+})
+
 describe('LoginView (messages à l’arrivée sur la page)', () => {
   it('demande de se reconnecter après un changement de mot de passe', () => {
     route.query = { status: 'modifiedPassword' }
