@@ -48,10 +48,25 @@ export async function saveProgress(
   }
 }
 
+// Un enregistrement à la fois par webtoon : sinon un double clic sur un webtoon pas encore suivi envoie deux créations,
+// et l'API refuse la seconde. `enregistre` est le dernier état accepté par l'API, auquel revient la vignette après un
+// échec. Limite acceptée : la fenêtre d'un webtoon enregistre sans attendre cette file ; l'enregistrer avant la réponse
+// d'une création lancée depuis la vignette est refusé
+interface FileDEnregistrement {
+  enCours: Promise<void>
+  enregistre: Progress
+}
+const files = new Map<number, FileDEnregistrement>()
+
+const memeSuivi = (a: Progress, b: Progress) =>
+  a.id === b.id && a.state === b.state && a.rate === b.rate && a.bookmark === b.bookmark
+
 export function useWebtoonProgress() {
   // Renvoie vrai si le webtoon doit disparaître de la bibliothèque (dépublié, plus suivi)
   const changeProgress = async (webtoon: Webtoon, change: Partial<Progress>): Promise<boolean> => {
-    const progress = (webtoon.userProgress ||= createDefaultProgress())
+    webtoon.userProgress ||= createDefaultProgress()
+    // Relu après l'affectation : dans une liste réactive, c'est le proxy de Vue qui met la vignette à jour
+    const progress = webtoon.userProgress
     const previous = { ...progress }
     Object.assign(progress, change)
 
@@ -60,13 +75,34 @@ export function useWebtoonProgress() {
       return false
     }
 
-    try {
+    const enAttente = webtoon.id === undefined ? undefined : files.get(webtoon.id)
+    const file: FileDEnregistrement = enAttente ?? {
+      enCours: Promise.resolve(),
+      enregistre: previous,
+    }
+    const enregistrer = async () => {
+      // Après un échec, le suivi est revenu à l'état accepté : il n'y a plus rien à envoyer
+      if (memeSuivi(progress, file.enregistre)) return
+      const envoye = { ...progress }
       await saveProgress(webtoon.id, progress)
+      file.enregistre = { ...envoye, id: progress.id }
+    }
+    const enregistrement = enAttente
+      ? enAttente.enCours.catch(() => {}).then(enregistrer)
+      : enregistrer()
+    file.enCours = enregistrement
+    if (webtoon.id !== undefined) files.set(webtoon.id, file)
+
+    try {
+      await enregistrement
       return !progress.id && losesAccessWithoutProgress(webtoon)
     } catch (error) {
       console.error(error)
-      Object.assign(progress, previous)
+      Object.assign(progress, file.enregistre)
       return false
+    } finally {
+      if (webtoon.id !== undefined && files.get(webtoon.id)?.enCours === enregistrement)
+        files.delete(webtoon.id)
     }
   }
 
