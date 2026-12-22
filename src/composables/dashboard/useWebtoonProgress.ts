@@ -48,6 +48,10 @@ export async function saveProgress(
   }
 }
 
+// Un enregistrement à la fois par suivi : sinon un double clic sur un webtoon pas encore suivi envoie deux créations, et
+// l'API refuse la seconde
+const enregistrementsEnCours = new WeakMap<Progress, Promise<void>>()
+
 export function useWebtoonProgress() {
   // Renvoie vrai si le webtoon doit disparaître de la bibliothèque (dépublié, plus suivi)
   const changeProgress = async (webtoon: Webtoon, change: Partial<Progress>): Promise<boolean> => {
@@ -60,13 +64,25 @@ export function useWebtoonProgress() {
       return false
     }
 
+    // Après un échec, l'enregistrement en attente part du suivi rétabli : une création refusée annule aussi les choix
+    // faits entre-temps
+    const precedent = enregistrementsEnCours.get(progress)
+    const enregistrement = precedent
+      ? precedent.catch(() => {}).then(() => saveProgress(webtoon.id, progress))
+      : saveProgress(webtoon.id, progress)
+    enregistrementsEnCours.set(progress, enregistrement)
+
     try {
-      await saveProgress(webtoon.id, progress)
+      await enregistrement
       return !progress.id && losesAccessWithoutProgress(webtoon)
     } catch (error) {
       console.error(error)
-      Object.assign(progress, previous)
+      // L'id d'un suivi créé par un enregistrement précédent reste valable
+      Object.assign(progress, previous, { id: progress.id })
       return false
+    } finally {
+      if (enregistrementsEnCours.get(progress) === enregistrement)
+        enregistrementsEnCours.delete(progress)
     }
   }
 

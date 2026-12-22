@@ -185,4 +185,102 @@ describe('useWebtoonProgress', () => {
     expect(api.delete).toHaveBeenCalledWith('/webtoon_users/12', expect.anything())
     expect(retirer).toBe(true)
   })
+
+  it('deux choix rapprochés sur un webtoon pas encore suivi : une création, puis une modification avec l’id reçu, dans l’ordre', async () => {
+    let creer: (reponse: { data: { id: number } }) => void = () => {}
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (creer = resolve)))
+    vi.mocked(api.patch).mockResolvedValue({ data: {} })
+    const w = webtoon(true, AUTRE)
+    const { changeStatus, changeBookmark } = useWebtoonProgress()
+
+    const premier = changeStatus(w, 'reading')
+    const second = changeBookmark(w, 4)
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledOnce())
+    expect(api.patch).not.toHaveBeenCalled()
+
+    creer({ data: { id: 42 } })
+    await Promise.all([premier, second])
+
+    expect(api.post).toHaveBeenCalledWith('/webtoon_users', {
+      webtoon: '/webtoons/5',
+      state: 'reading',
+      rate: null,
+      bookmark: null,
+    })
+    expect(api.patch).toHaveBeenCalledWith('/webtoon_users/42', {
+      state: 'reading',
+      rate: null,
+      bookmark: 4,
+    })
+    expect(w.userProgress).toMatchObject({ id: 42, state: 'reading', bookmark: 4 })
+
+    await changeStatus(w, 'pause')
+    expect(api.patch).toHaveBeenLastCalledWith('/webtoon_users/42', {
+      state: 'pause',
+      rate: null,
+      bookmark: 4,
+    })
+  })
+
+  it('l’échec d’un enregistrement qui suit une création revient au choix précédent sans perdre l’id du suivi créé', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let creer: (reponse: { data: { id: number } }) => void = () => {}
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (creer = resolve)))
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error('réseau')).mockResolvedValue({ data: {} })
+    const w = webtoon(true, AUTRE)
+    const { changeStatus, changeBookmark } = useWebtoonProgress()
+
+    const premier = changeStatus(w, 'reading')
+    const second = changeBookmark(w, 4)
+    creer({ data: { id: 42 } })
+    expect(await second).toBe(false)
+    await premier
+
+    expect(w.userProgress).toMatchObject({ id: 42, state: 'reading' })
+    expect(w.userProgress?.bookmark).toBeNull()
+
+    await changeBookmark(w, 6)
+    expect(api.post).toHaveBeenCalledOnce()
+    expect(api.patch).toHaveBeenLastCalledWith('/webtoon_users/42', {
+      state: 'reading',
+      rate: null,
+      bookmark: 6,
+    })
+  })
+
+  it('une création refusée (suivi déjà créé depuis un autre onglet) ramène la vignette au choix précédent, sans id, et le choix suivant repart en création', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(api.post)
+      .mockRejectedValueOnce(new Error('409'))
+      .mockResolvedValue({ data: { id: 42 } })
+    const w = webtoon(true, AUTRE)
+    const { changeStatus } = useWebtoonProgress()
+
+    expect(await changeStatus(w, 'reading')).toBe(false)
+    expect(w.userProgress?.state).toBeFalsy()
+    expect(w.userProgress?.id).toBeUndefined()
+
+    await changeStatus(w, 'pause')
+    expect(api.post).toHaveBeenCalledTimes(2)
+    expect(w.userProgress?.id).toBe(42)
+  })
+
+  it('une création qui échoue pendant qu’un second choix attend annule les deux choix : rien d’autre n’est envoyé, la vignette revient à vide', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let refuser: (erreur: Error) => void = () => {}
+    vi.mocked(api.post).mockReturnValue(new Promise((_, reject) => (refuser = reject)))
+    const w = webtoon(true, AUTRE)
+    const { changeStatus, changeBookmark } = useWebtoonProgress()
+
+    const premier = changeStatus(w, 'reading')
+    const second = changeBookmark(w, 4)
+    refuser(new Error('réseau'))
+
+    expect(await premier).toBe(false)
+    expect(await second).toBe(false)
+    expect(api.post).toHaveBeenCalledOnce()
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(w.userProgress).toMatchObject({ state: null, bookmark: null })
+    expect(w.userProgress?.id).toBeUndefined()
+  })
 })
