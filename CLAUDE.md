@@ -31,7 +31,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
   - `cover.ts` : `coverUrl(image, updated)`, l'adresse d'une couverture, ou `null` sans couverture ;
   - `motDePasse.ts` : `erreurDeLongueur()`, la longueur d'un mot de passe choisi vérifiée avant l'envoi (règle « compte » 9, l'API l'applique de toute façon) ;
   - `tentatives.ts` : le message d'un refus 429, avec l'attente lue dans `Retry-After` : `tropDeTentativesDeConnexion()` (connexion), `tropDeTentatives()` (mot de passe actuel du profil et de la suppression du compte) ;
-  - `validation.ts` : `messageDuChamp()`, le message d'un refus 422 de l'API pour un champ, affiché sous ce champ (mot de passe fuité, mot de passe actuel incorrect, nom d'utilisateur ou email refusé à l'inscription) ; `refusHorsDesChamps()`, vrai si cette réponse refuse aussi autre chose que les champs donnés (message général) ;
+  - `validation.ts` : `messageDuChamp()`, le message d'un refus 422 de l'API pour un champ, affiché sous ce champ (mot de passe fuité, mot de passe actuel incorrect, nom d'utilisateur ou email refusé à l'inscription, email refusé dans le profil) ; `refusHorsDesChamps()`, vrai si cette réponse refuse aussi autre chose que les champs donnés (message général) ;
   - `email.ts` : `adresseOuNull()`, un champ email vide envoyé `null` (inscription, retrait dans le profil ou l'administration) ; `AVERTISSEMENT_EMAIL`, affiché sous le champ à l'inscription, et dans le profil dès que le champ diffère de l'adresse enregistrée. Un compte sans adresse n'a pas d'`email` dans les réponses de l'API ;
   - `scrollLock.ts` : `lockScroll()`, `unlockScroll()`, pour figer la page derrière la fenêtre d'un webtoon ;
   - `reloadOnUpdate.ts` : recharge l'application quand un onglet resté ouvert réclame des fichiers d'une version retirée.
@@ -41,7 +41,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 - `src/composables/useEmailValide.ts` : `exigerEmailValide()`, qui envoie vers le profil (`PROFIL_EMAIL_A_VALIDER`, avec la raison, que le profil affiche) un compte sans email validé : création d'un webtoon, commandes de modification et de suppression de `WebtoonModal` (affichées quand même), administration (garde du routeur).
 - `src/composables/dashboard/` :
   - `useWebtoonSearch` : onglet, filtres et tri, mémorisés dans `localStorage` (`dramatoons_search_prefs`). Le premier tri garde la clé `added` dans les deux onglets : « Modification » de la bibliothèque envoie `sortBy=user_updated`, « Dernier ajout » du catalogue `added`. La liste n'est pas retriée après une modification de suivi ;
-  - `useWebtoonProgress` : `saveProgress()` (aussi utilisée par `WebtoonModal`) : `POST` si le suivi n'existe pas, sinon `PATCH`, et `DELETE` s'il devient vide (`isEmptyProgress()`), car l'API refuse un suivi vide.
+  - `useWebtoonProgress` : `saveProgress()` (aussi utilisée par `WebtoonModal`) : `POST` si le suivi n'existe pas, sinon `PATCH`, et `DELETE` s'il devient vide (`isEmptyProgress()`), car l'API refuse un suivi vide ; `changeProgress()` (vignettes) n'envoie qu'un enregistrement à la fois par webtoon : un changement fait pendant un enregistrement attend sa fin, puis part avec l'`id` reçu ; après un échec, la vignette revient au dernier état accepté par l'API.
 - `src/components/` :
   - `dashboard/` : `DashboardHeader` (menu admin), `DashboardFilterBar`, `WebtoonCard`, `WebtoonModal` (création, modification, suppression, titres, couverture, suivi ; pour un modérateur, bouton vers la fiche du webtoon dans l'administration). Ce que la fenêtre propose de modifier dépend du champ `canEdit` renvoyé par l'API, jamais recalculé ici. `WebtoonCard` et `WebtoonModal` ont un mode `demo` et une couverture `cover` d'exemple, pour la page d'accueil ;
   - `modal/` : formulaire de suivi, envoi de couverture (JPEG ≤ 1 Mo, contrôlé avant l'envoi) ;
@@ -54,7 +54,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 | Route | Vue |
 | --- | --- |
 | `/` | `DashboardView` si connecté (onglets `bibliotheque` et `catalogue`), sinon `LandingView` |
-| `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|registeredWithoutEmail\|verified\|modifiedLogin\|modifiedPassword\|resetPassword` affiche un message |
+| `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|registeredWithoutEmail\|verified\|modifiedLogin\|modifiedPassword\|resetPassword` affiche un message ; `/login?redirect=<chemin>` : page réservée demandée sans session (garde du routeur), ouverte après la connexion si c'est un chemin du site (sinon l'accueil) ; le lien « Gérer mon compte » des mails mène ainsi au profil |
 | `/verify`, `/profile` | Validation de l'email ; profil (connexion requise ; `?raison=email-a-valider` affiche pourquoi on y arrive) |
 | `/admin/users[/:id]` | `ROLE_ADMIN`, avec email validé (sinon le profil) |
 | `/admin/webtoons[/:id]` | `ROLE_MODO` ou `ROLE_ADMIN`, avec email validé (sinon le profil ; le lien vers la fiche d'un lecteur n'est affiché qu'à l'admin) |

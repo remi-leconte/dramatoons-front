@@ -108,7 +108,7 @@ router.beforeEach(async (to) => {
   const requiredRoles = to.meta.roles as string[] | undefined
 
   if (requiresAuth && !authStore.isAuthenticated) {
-    return { name: 'login' }
+    return { name: 'login', query: { redirect: to.fullPath } }
   }
 
   if (guestOnly && authStore.isAuthenticated) {

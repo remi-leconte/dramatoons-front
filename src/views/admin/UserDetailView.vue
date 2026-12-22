@@ -82,15 +82,18 @@ const handleUpdate = async () => {
       payload.roles = [selectedRole.value]
     }
 
-    await api.patch(`/users/${userId}`, payload)
+    const { data } = await api.patch<User>(`/users/${userId}`, payload)
+    // Une nouvelle adresse attend sa validation : l'email du compte reste l'ancien
+    user.value.email = data.email ?? ''
+    user.value.pendingEmail = data.pendingEmail ?? null
 
-    if (emailChanged) {
-      initialEmail.value = email ?? ''
+    initialEmail.value = data.email ?? ''
+    if (email && data.pendingEmail === email && emailChanged) {
       alert(
-        email
-          ? 'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse.'
-          : "Modifications enregistrées. Le compte n'a plus d'adresse e-mail.",
+        'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse, qui attend sa validation.',
       )
+    } else if (!email && emailChanged) {
+      alert("Modifications enregistrées. Le compte n'a plus d'adresse e-mail.")
     } else {
       alert('Modifications enregistrées.')
     }
@@ -142,6 +145,9 @@ onMounted(() => fetchData())
         <div class="field">
           <label>Email :</label>
           <input v-model="user.email" type="email" class="app-input-field" />
+          <p v-if="user.pendingEmail" class="adresse-en-attente">
+            <span class="badge-attente">En attente de validation</span> {{ user.pendingEmail }}
+          </p>
         </div>
 
         <div v-if="isAdmin" class="field">
@@ -226,6 +232,21 @@ onMounted(() => fetchData())
 .field input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+.adresse-en-attente {
+  margin: 0;
+  color: #ddd;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.badge-attente {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  background: rgba(230, 126, 34, 0.15);
+  color: #e67e22;
+  border: 1px solid rgba(230, 126, 34, 0.3);
 }
 .app-input-field {
   background: #252525;
