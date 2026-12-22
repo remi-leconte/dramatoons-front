@@ -103,6 +103,9 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 
+// Identifiant du refus : un 403 seul peut venir d'un autre contrôle de l'API
+const MOT_DE_PASSE_FUITE = 'mot-de-passe-fuite'
+
 const loading = ref(false)
 const motDePasseFuite = ref(false)
 const nouveauMotDePasse = ref('')
@@ -176,7 +179,7 @@ const handleLogin = async () => {
     if (isAxiosError(error) && error.response) {
       if (error.response.status === 401) {
         errorMessage.value = 'Identifiants incorrects. Veuillez réessayer.'
-      } else if (error.response.status === 403) {
+      } else if (error.response.data?.type === MOT_DE_PASSE_FUITE) {
         infoMessage.value = ''
         motDePasseFuite.value = true
       } else if (error.response.status === 429) {

@@ -143,6 +143,7 @@ async function arriverSurLeChangement() {
     refus(403, {
       code: 403,
       message: 'Votre mot de passe figure dans une fuite de données connue.',
+      type: 'mot-de-passe-fuite',
     }),
   )
   return seConnecter()
@@ -177,6 +178,18 @@ describe('LoginView (mot de passe fuité)', () => {
     expect(vue.find('.error-alert').exists()).toBe(false)
     expect(useAuthStore().isAuthenticated).toBe(false)
     expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('traite un autre refus 403 de la connexion comme une erreur, sans écran de changement', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refus(403, { title: 'An error occurred', detail: 'Origine non autorisée.' }),
+    )
+
+    const vue = await seConnecter()
+
+    expect(vue.get('.error-alert').text()).toBe('Une erreur est survenue.')
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(false)
+    expect(useAuthStore().isAuthenticated).toBe(false)
   })
 
   it('change le mot de passe puis se connecte avec le nouveau et mène à l’accueil', async () => {
