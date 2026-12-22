@@ -28,12 +28,12 @@ async function afficher(
   email: string | null = 'ancien@dramatoons.test',
   pendingEmail?: string,
 ) {
+  const compte = { id: 4, login: 'lecteur', email, pendingEmail, roles: ['ROLE_USER'] }
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
-    String(url).startsWith('/users/')
-      ? { data: { id: 4, login: 'lecteur', email, pendingEmail, roles: ['ROLE_USER'] } }
-      : { data: { member: suivis } },
+    String(url).startsWith('/users/') ? { data: compte } : { data: { member: suivis } },
   )
-  vi.mocked(api.patch).mockResolvedValue({ data: {} })
+  // Comme l'API : le compte enregistré, avec son email et son adresse en attente inchangés
+  vi.mocked(api.patch).mockResolvedValue({ data: compte })
   const vue = mount(UserDetailView, { global: { stubs: { RouterLink: true } } })
   await flushPromises()
   return vue
@@ -147,14 +147,18 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     expect(vue.find('.adresse-en-attente').exists()).toBe(false)
   })
 
-  it("sans changement d'email, aucun email de vérification n'est annoncé", async () => {
-    const vue = await afficher()
+  it("sans changement d'email, aucun email de vérification n'est annoncé, et l'email et l'adresse en attente restent affichés", async () => {
+    const vue = await afficher([], 'ancien@dramatoons.test', 'attente@dramatoons.test')
 
     await vue.get('form').trigger('submit')
     await flushPromises()
 
     expect(api.post).not.toHaveBeenCalled()
     expect(alerte).toHaveBeenCalledWith('Modifications enregistrées.')
+    expect((vue.get('input[type="email"]').element as HTMLInputElement).value).toBe(
+      'ancien@dramatoons.test',
+    )
+    expect(vue.get('.adresse-en-attente').text()).toContain('attente@dramatoons.test')
   })
 
   it("un enregistrement refusé par l'API n'annonce aucun email de vérification", async () => {

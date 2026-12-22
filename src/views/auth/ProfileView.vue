@@ -40,9 +40,15 @@
             type="email"
             autocomplete="email"
             :disabled="loading || deleting"
-            :aria-describedby="emailModifie ? 'email-aide' : undefined"
+            :aria-invalid="emailError ? 'true' : undefined"
+            :aria-describedby="
+              [emailModifie && 'email-aide', emailError && 'email-erreur']
+                .filter(Boolean)
+                .join(' ') || undefined
+            "
           />
           <p v-if="emailModifie" id="email-aide" class="aide">{{ AVERTISSEMENT_EMAIL }}</p>
+          <p v-if="emailError" id="email-erreur" class="erreur">{{ emailError }}</p>
 
           <!-- L'email du compte est toujours une adresse validée : une adresse saisie attend à part, plus bas -->
           <div class="email-status">
@@ -198,6 +204,7 @@ const cancelling = ref(false)
 const errorMessage = ref('')
 const passwordError = ref('')
 const currentPasswordError = ref('')
+const emailError = ref('')
 const infoMessage = ref('')
 const deletePassword = ref('')
 const deletePasswordError = ref('')
@@ -261,6 +268,7 @@ const handleUpdateProfile = async () => {
   errorMessage.value = ''
   infoMessage.value = ''
   currentPasswordError.value = ''
+  emailError.value = ''
   passwordError.value = form.value.newPassword ? erreurDeLongueur(form.value.newPassword) : ''
   if (passwordError.value) return
 
@@ -310,8 +318,9 @@ const handleUpdateProfile = async () => {
   } catch (error) {
     passwordError.value = messageDuChamp(error, 'plainPassword')
     currentPasswordError.value = messageDuChamp(error, 'currentPassword')
+    emailError.value = messageDuChamp(error, 'email')
     // Limite acceptée : un autre champ refusé dans la même réponse n'apparaît qu'au renvoi suivant (front#222)
-    if (passwordError.value || currentPasswordError.value) return
+    if (passwordError.value || currentPasswordError.value || emailError.value) return
 
     if (isAxiosError(error) && error.response?.status === 429) {
       errorMessage.value = tropDeTentatives(error.response)
@@ -439,6 +448,11 @@ const handleDeleteAccount = async () => {
 .aide {
   margin: 6px 0 0 2px;
   color: #aaa;
+  font-size: 0.85rem;
+}
+.erreur {
+  margin: 6px 0 0 2px;
+  color: #e50914;
   font-size: 0.85rem;
 }
 

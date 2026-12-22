@@ -163,6 +163,26 @@ describe('ProfileView (modification du profil)', () => {
     expect(vue.text()).toContain('Une erreur est survenue lors de la mise à jour.')
   })
 
+  it('une adresse déjà validée par un autre compte est refusée avec le message de l’API sous le champ de l’email', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      refus(422, {
+        violations: [{ propertyPath: 'email', message: 'Cette adresse email est déjà utilisée.' }],
+      }),
+    )
+
+    expect(vue.find('#email-erreur').exists()).toBe(false)
+    await vue.get('#email').setValue('pris@dramatoons.test')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('#email-erreur').text()).toBe('Cette adresse email est déjà utilisée.')
+    expect(vue.get('#email').attributes('aria-invalid')).toBe('true')
+    expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide email-erreur')
+    expect(vue.text()).not.toContain('Une erreur est survenue lors de la mise à jour.')
+  })
+
   it('refuse avant l’envoi un nouveau mot de passe de 14 caractères, avec le message sous le champ', async () => {
     const vue = await ouvrir()
 
