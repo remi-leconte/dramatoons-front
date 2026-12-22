@@ -23,10 +23,14 @@ vi.mock('vue-router', () => ({
 
 const alerte = vi.fn<(message: string) => void>()
 
-async function afficher(suivis: unknown[] = [], email: string | null = 'ancien@dramatoons.test') {
+async function afficher(
+  suivis: unknown[] = [],
+  email: string | null = 'ancien@dramatoons.test',
+  pendingEmail?: string,
+) {
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
     String(url).startsWith('/users/')
-      ? { data: { id: 4, login: 'lecteur', email, roles: ['ROLE_USER'] } }
+      ? { data: { id: 4, login: 'lecteur', email, pendingEmail, roles: ['ROLE_USER'] } }
       : { data: { member: suivis } },
   )
   vi.mocked(api.patch).mockResolvedValue({ data: {} })
@@ -95,8 +99,16 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     expect(alerte).toHaveBeenCalledWith('Modifications enregistrées.')
   })
 
-  it("un changement d'email n'envoie que la modification : l'API envoie elle-même le seul lien de vérification", async () => {
+  it("un changement d'email n'envoie que la modification : l'API envoie elle-même le seul lien de vérification, et la nouvelle adresse s'affiche en attente", async () => {
     const vue = await afficher()
+    vi.mocked(api.patch).mockResolvedValue({
+      data: {
+        id: 4,
+        login: 'lecteur',
+        email: 'ancien@dramatoons.test',
+        pendingEmail: 'nouveau@dramatoons.test',
+      },
+    })
 
     await vue.get('input[type="email"]').setValue('nouveau@dramatoons.test')
     await vue.get('form').trigger('submit')
@@ -108,8 +120,31 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     )
     expect(api.post).not.toHaveBeenCalled()
     expect(alerte).toHaveBeenCalledWith(
-      'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse.',
+      'Modifications enregistrées. Un e-mail de vérification a été envoyé à la nouvelle adresse, qui attend sa validation.',
     )
+    expect((vue.get('input[type="email"]').element as HTMLInputElement).value).toBe(
+      'ancien@dramatoons.test',
+    )
+    expect(vue.get('.adresse-en-attente').text()).toBe(
+      'En attente de validation nouveau@dramatoons.test',
+    )
+  })
+
+  it('affiche l’adresse en attente du compte avec sa mention, à part de son email', async () => {
+    const vue = await afficher([], 'ancien@dramatoons.test', 'attente@dramatoons.test')
+
+    expect((vue.get('input[type="email"]').element as HTMLInputElement).value).toBe(
+      'ancien@dramatoons.test',
+    )
+    expect(vue.get('.adresse-en-attente').text()).toBe(
+      'En attente de validation attente@dramatoons.test',
+    )
+  })
+
+  it('n’affiche rien de plus sans adresse en attente', async () => {
+    const vue = await afficher()
+
+    expect(vue.find('.adresse-en-attente').exists()).toBe(false)
   })
 
   it("sans changement d'email, aucun email de vérification n'est annoncé", async () => {

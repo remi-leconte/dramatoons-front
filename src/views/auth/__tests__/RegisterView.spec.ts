@@ -249,7 +249,7 @@ describe('RegisterView (inscription)', () => {
         data: {
           '@type': 'Error',
           title: 'An error occurred',
-          detail: 'Ce login ou cet email vient d’être pris par un autre compte.',
+          detail: 'Ce login vient d’être pris par un autre compte.',
           status: 409,
         },
       } as AxiosResponse),

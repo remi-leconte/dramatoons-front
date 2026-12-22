@@ -44,27 +44,14 @@
           />
           <p v-if="emailModifie" id="email-aide" class="aide">{{ AVERTISSEMENT_EMAIL }}</p>
 
+          <!-- L'email du compte est toujours une adresse validée : une adresse saisie attend à part, plus bas -->
           <div class="email-status">
             <span v-if="!emailEnregistre" class="badge aucune">Aucune adresse email</span>
-            <span v-else-if="form.verified" class="badge verified"> ✓ Email vérifié </span>
-            <div v-else class="unverified-container">
-              <span class="badge unverified">⚠ Email non vérifié</span>
-              <!-- Avec une adresse en attente, seule celle-ci peut être validée : l'API n'envoie rien à cet email -->
-              <button
-                v-if="!adresseEnAttente"
-                type="button"
-                class="btn-link"
-                :disabled="sendingVerification || loading || deleting"
-                @click="handleResendVerification(emailEnregistre)"
-              >
-                {{ sendingVerification ? 'Envoi...' : 'Renvoyer le lien de validation' }}
-              </button>
-            </div>
+            <span v-else class="badge verified"> ✓ Email vérifié </span>
           </div>
 
           <!-- Limite acceptée : une adresse en attente validée entre-temps par un autre compte reste affichée, avec son bouton
-               de renvoi qui n'envoie rien, jusqu'à l'enregistrement d'une autre adresse ; aucune action ne l'annule seule
-               (cas créé seulement après un retour arrière depuis la version qui met des adresses en attente) -->
+               de renvoi qui n'envoie rien, jusqu'à son annulation ou l'enregistrement d'une autre adresse -->
           <div v-if="adresseEnAttente" class="email-status adresse-en-attente">
             <div class="unverified-container">
               <span class="badge unverified">En attente de validation</span>
@@ -76,6 +63,14 @@
                 @click="handleResendVerification(adresseEnAttente)"
               >
                 {{ sendingVerification ? 'Envoi...' : 'Renvoyer le lien de validation' }}
+              </button>
+              <button
+                type="button"
+                class="btn-link"
+                :disabled="cancelling || loading || deleting"
+                @click="handleCancelPending"
+              >
+                {{ cancelling ? 'Annulation...' : 'Annuler' }}
               </button>
             </div>
           </div>
@@ -199,6 +194,7 @@ const loading = ref(false)
 const deleting = ref(false)
 const showDeleteModal = ref(false)
 const sendingVerification = ref(false)
+const cancelling = ref(false)
 const errorMessage = ref('')
 const passwordError = ref('')
 const currentPasswordError = ref('')
@@ -343,6 +339,28 @@ const handleResendVerification = async (adresse: string) => {
     }
   } finally {
     sendingVerification.value = false
+  }
+}
+
+const handleCancelPending = async () => {
+  if (!form.value.id) return
+
+  cancelling.value = true
+  errorMessage.value = ''
+  infoMessage.value = ''
+
+  try {
+    await api.post(`/users/${form.value.id}/annulation-adresse`)
+    adresseEnAttente.value = ''
+    infoMessage.value = "L'adresse en attente a été annulée."
+  } catch (error) {
+    if (isAxiosError(error) && error.response) {
+      errorMessage.value = "Une erreur est survenue lors de l'annulation."
+    } else {
+      errorMessage.value = 'Impossible de joindre le serveur.'
+    }
+  } finally {
+    cancelling.value = false
   }
 }
 
