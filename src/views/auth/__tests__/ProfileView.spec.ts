@@ -708,6 +708,27 @@ describe('ProfileView (adresse en attente de validation)', () => {
     expect(vue.get('.adresse-en-attente').text()).toContain('attente@dramatoons.test')
   })
 
+  it('pendant une annulation ou un renvoi du lien, les deux boutons de l’adresse en attente sont grisés', async () => {
+    const vue = await ouvrir(EN_ATTENTE)
+    const boutons = () => vue.findAll('.adresse-en-attente button')
+    let terminer: (valeur: unknown) => void = () => {}
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (terminer = resolve)))
+
+    await boutons()[1]!.trigger('click')
+    expect(boutons().map((bouton) => bouton.attributes('disabled'))).toEqual(['', ''])
+    terminer({ data: null })
+    await flushPromises()
+
+    const autre = await ouvrir(EN_ATTENTE)
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (terminer = resolve)))
+    await autre.findAll('.adresse-en-attente button')[0]!.trigger('click')
+    expect(
+      autre.findAll('.adresse-en-attente button').map((bouton) => bouton.attributes('disabled')),
+    ).toEqual(['', ''])
+    terminer({ data: null })
+    await flushPromises()
+  })
+
   it('un email du compte n’a jamais de badge « non vérifié » ni de bouton de renvoi à part : il est toujours validé', async () => {
     const vue = await ouvrir(EN_ATTENTE)
 
@@ -736,7 +757,7 @@ describe('ProfileView (adresse en attente de validation)', () => {
     expect(vue.text()).not.toContain('En attente de validation')
   })
 
-  it('après l’enregistrement d’une nouvelle adresse, le champ revient à l’email du compte et la nouvelle adresse s’affiche en attente', async () => {
+  it('après l’enregistrement d’une nouvelle adresse, le champ revient à l’email du compte, la nouvelle adresse s’affiche en attente et le message annonce le lien envoyé', async () => {
     const vue = await ouvrir(EN_ATTENTE)
     vi.mocked(api.patch).mockResolvedValue({
       data: { ...PROFIL, pendingEmail: 'nouvelle@dramatoons.test' },
@@ -751,6 +772,9 @@ describe('ProfileView (adresse en attente de validation)', () => {
     expect(vue.get('.adresse-en-attente').text()).toContain('nouvelle@dramatoons.test')
     expect(vue.text()).not.toContain('attente@dramatoons.test')
     expect(vue.find('#email-aide').exists()).toBe(false)
+    expect(vue.text()).toContain(
+      'Profil mis à jour. Un lien de validation a été envoyé à la nouvelle adresse, qui reste en attente jusqu’à sa validation.',
+    )
   })
 
   it('après le retrait de l’adresse, l’API ne renvoie plus d’adresse en attente : la page affiche « Aucune adresse email » et rien en attente', async () => {

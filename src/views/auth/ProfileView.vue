@@ -59,7 +59,7 @@
               <button
                 type="button"
                 class="btn-link"
-                :disabled="sendingVerification || loading || deleting"
+                :disabled="sendingVerification || cancelling || loading || deleting"
                 @click="handleResendVerification(adresseEnAttente)"
               >
                 {{ sendingVerification ? 'Envoi...' : 'Renvoyer le lien de validation' }}
@@ -67,7 +67,7 @@
               <button
                 type="button"
                 class="btn-link"
-                :disabled="cancelling || loading || deleting"
+                :disabled="cancelling || sendingVerification || loading || deleting"
                 @click="handleCancelPending"
               >
                 {{ cancelling ? 'Annulation...' : 'Annuler' }}
@@ -300,7 +300,10 @@ const handleUpdateProfile = async () => {
       authStore.clear()
       router.push({ path: '/login', query: { status: 'modifiedLogin' } })
     } else {
-      infoMessage.value = 'Profil mis à jour avec succès !'
+      infoMessage.value =
+        data.pendingEmail && data.pendingEmail === payload.email
+          ? 'Profil mis à jour. Un lien de validation a été envoyé à la nouvelle adresse, qui reste en attente jusqu’à sa validation.'
+          : 'Profil mis à jour avec succès !'
       form.value.newPassword = ''
       form.value.currentPassword = ''
     }
