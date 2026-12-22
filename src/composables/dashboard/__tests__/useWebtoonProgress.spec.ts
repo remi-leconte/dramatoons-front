@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { reactive } from 'vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { createDefaultUser } from '@/types/user'
@@ -282,5 +283,45 @@ describe('useWebtoonProgress', () => {
     expect(api.patch).not.toHaveBeenCalled()
     expect(w.userProgress).toMatchObject({ state: null, bookmark: null })
     expect(w.userProgress?.id).toBeUndefined()
+  })
+
+  it('dans une liste réactive, deux choix rapprochés sur un webtoon arrivé sans suivi : une seule création, puis une modification', async () => {
+    let creer: (reponse: { data: { id: number } }) => void = () => {}
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (creer = resolve)))
+    vi.mocked(api.patch).mockResolvedValue({ data: {} })
+    const liste = reactive([{ ...webtoon(true, AUTRE), userProgress: undefined }])
+    const w = liste[0]!
+    const { changeStatus, changeBookmark } = useWebtoonProgress()
+
+    const premier = changeStatus(w, 'reading')
+    const second = changeBookmark(w, 4)
+    creer({ data: { id: 42 } })
+    await Promise.all([premier, second])
+
+    expect(api.post).toHaveBeenCalledOnce()
+    expect(api.patch).toHaveBeenCalledWith('/webtoon_users/42', {
+      state: 'reading',
+      rate: null,
+      bookmark: 4,
+    })
+    expect(w.userProgress).toMatchObject({ id: 42, state: 'reading', bookmark: 4 })
+  })
+
+  it('deux modifications rapprochées qui échouent toutes les deux : la vignette revient au dernier état enregistré, et rien d’inutile n’est renvoyé', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let refuser: (erreur: Error) => void = () => {}
+    vi.mocked(api.patch).mockReturnValueOnce(new Promise((_, reject) => (refuser = reject)))
+    const w = webtoon(true, AUTRE)
+    w.userProgress = { id: 12, state: 'reading', rate: null, bookmark: 3 }
+    const { changeStatus, changeBookmark } = useWebtoonProgress()
+
+    const premier = changeStatus(w, 'pause')
+    const second = changeBookmark(w, 9)
+    refuser(new Error('réseau'))
+
+    expect(await premier).toBe(false)
+    expect(await second).toBe(false)
+    expect(api.patch).toHaveBeenCalledOnce()
+    expect(w.userProgress).toMatchObject({ id: 12, state: 'reading', rate: null, bookmark: 3 })
   })
 })
