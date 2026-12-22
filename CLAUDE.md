@@ -54,7 +54,7 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 | Route | Vue |
 | --- | --- |
 | `/` | `DashboardView` si connecté (onglets `bibliotheque` et `catalogue`), sinon `LandingView` |
-| `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|registeredWithoutEmail\|verified\|modifiedLogin\|modifiedPassword\|resetPassword` affiche un message |
+| `/login`, `/register`, `/forgot-password`, `/reset-password` | Invités seulement. `/login?status=registered\|registeredWithoutEmail\|verified\|modifiedLogin\|modifiedPassword\|resetPassword` affiche un message ; `/login?redirect=<chemin>` : page réservée demandée sans session (garde du routeur), ouverte après la connexion si c'est un chemin du site (sinon l'accueil) ; le lien « Gérer mon compte » des mails mène ainsi au profil |
 | `/verify`, `/profile` | Validation de l'email ; profil (connexion requise ; `?raison=email-a-valider` affiche pourquoi on y arrive) |
 | `/admin/users[/:id]` | `ROLE_ADMIN`, avec email validé (sinon le profil) |
 | `/admin/webtoons[/:id]` | `ROLE_MODO` ou `ROLE_ADMIN`, avec email validé (sinon le profil ; le lien vers la fiche d'un lecteur n'est affiché qu'à l'admin) |

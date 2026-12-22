@@ -48,6 +48,36 @@ describe('LoginView (connexion)', () => {
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
   })
 
+  it('mène à la page demandée avant la connexion', async () => {
+    route.query = { redirect: '/admin/webtoons?page=2' }
+    vi.mocked(api.post).mockResolvedValue({
+      data: { user: { id: 7, login: 'lecteur', roles: [] } },
+    })
+
+    await seConnecter()
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/admin/webtoons?page=2')
+  })
+
+  it.each([
+    'https://exemple.com/profile',
+    '//exemple.com/profile',
+    '/\\exemple.com/profile',
+    'profile',
+  ])(
+    'mène à l’accueil, jamais vers un autre site, quand la page demandée est %s',
+    async (redirect) => {
+      route.query = { redirect }
+      vi.mocked(api.post).mockResolvedValue({
+        data: { user: { id: 7, login: 'lecteur', roles: [] } },
+      })
+
+      await seConnecter()
+
+      expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+    },
+  )
+
   it('indique au navigateur le login et le mot de passe enregistré', () => {
     const vue = mount(LoginView, { global: { stubs: { RouterLink: true } } })
 
@@ -214,6 +244,18 @@ describe('LoginView (mot de passe fuité)', () => {
     )
     expect(useAuthStore().user).toEqual(user)
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it('mène à la page demandée avant la connexion, une fois le mot de passe changé', async () => {
+    route.query = { redirect: '/profile' }
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ data: null })
+      .mockResolvedValueOnce({ data: { user: { id: 7, login: 'lecteur', roles: [] } } })
+
+    await choisir(vue, NOUVEAU)
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/profile')
   })
 
   it('refuse deux champs différents, sans appel à l’API', async () => {

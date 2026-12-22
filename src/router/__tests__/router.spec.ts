@@ -21,16 +21,17 @@ describe("router (accès selon la session, demandée à l'API au premier afficha
   const connecte = (roles: string[], verified = true) =>
     vi.mocked(api.get).mockResolvedValue({ data: { id: 7, username: 'lecteur', roles, verified } })
 
-  it("renvoie à la connexion une page réservée quand l'API ne reconnaît pas de session", async () => {
+  it("renvoie à la connexion une page réservée quand l'API ne reconnaît pas de session, en gardant la page demandée", async () => {
     vi.mocked(api.get).mockRejectedValue(
       new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
         status: 401,
       } as AxiosResponse),
     )
 
-    await router.push('/profile')
+    await router.push('/profile?raison=email-a-valider')
 
     expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/profile?raison=email-a-valider')
   })
 
   it("sans réponse de l'API, prévient, ouvre une page publique mais pas une page réservée, sans renvoyer à la connexion", async () => {

@@ -166,7 +166,13 @@ const ouvrirSession = async (motDePasse: string) => {
     },
   )
   authStore.setUser(response.data.user)
-  router.push('/')
+  router.push(pageDemandee())
+}
+
+// Seul un chemin du site est suivi : « //… » ou « /\… » mèneraient vers un autre site
+const pageDemandee = () => {
+  const redirect = route?.query?.redirect
+  return typeof redirect === 'string' && /^\/(?![/\\])/.test(redirect) ? redirect : '/'
 }
 
 const handleLogin = async () => {
