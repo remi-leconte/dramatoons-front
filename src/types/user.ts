@@ -71,6 +71,12 @@ export interface ForgotPasswordPayload {
   email: string
 }
 
+export interface MotDePasseFuitePayload {
+  login: string
+  currentPassword: string
+  password: string
+}
+
 export interface ResetPasswordPayload {
   token: string
   password: string
