@@ -1,16 +1,16 @@
 import { AxiosHeaders, type AxiosResponse } from 'axios'
 import { describe, expect, it } from 'vitest'
 import {
-  lienDejaEnvoye,
+  lienRefuse,
   tropDInscriptions,
   tropDeTentatives,
   tropDeTentativesDeConnexion,
 } from '@/services/tentatives'
 
-function refus(retryAfter?: string): AxiosResponse {
+function refus(retryAfter?: string, data: unknown = {}): AxiosResponse {
   return {
     status: 429,
-    data: {},
+    data,
     headers: new AxiosHeaders(retryAfter === undefined ? {} : { 'retry-after': retryAfter }),
   } as AxiosResponse
 }
@@ -52,7 +52,7 @@ describe('tropDeTentatives (refus du mot de passe actuel après trop d’essais)
   })
 })
 
-describe('tropDInscriptions et lienDejaEnvoye (inscription et lien redemandé, après la limite)', () => {
+describe('tropDInscriptions et lienRefuse (inscription et lien redemandé, après la limite)', () => {
   it('donnent l’attente avec les mêmes variantes que la connexion', () => {
     expect(tropDInscriptions(refus('60'))).toBe(
       "Trop d'inscriptions depuis votre connexion. Réessayez dans une minute.",
@@ -63,14 +63,26 @@ describe('tropDInscriptions et lienDejaEnvoye (inscription et lien redemandé, a
     expect(tropDInscriptions(refus())).toBe(
       "Trop d'inscriptions depuis votre connexion. Réessayez plus tard.",
     )
-    expect(lienDejaEnvoye(refus('30'))).toBe(
+    expect(lienRefuse(refus('30'))).toBe(
       'Un lien a déjà été envoyé récemment à cette adresse. Réessayez dans une minute.',
     )
-    expect(lienDejaEnvoye(refus('1200'))).toBe(
+    expect(lienRefuse(refus('1200'))).toBe(
       'Un lien a déjà été envoyé récemment à cette adresse. Réessayez dans 20 minutes.',
     )
-    expect(lienDejaEnvoye(refus())).toBe(
+    expect(lienRefuse(refus())).toBe(
       'Un lien a déjà été envoyé récemment à cette adresse. Réessayez plus tard.',
+    )
+  })
+
+  it('lienRefuse donne le message de la limite du site quand l’API répond le type « trop-de-liens »', () => {
+    expect(lienRefuse(refus('720', { type: 'trop-de-liens' }))).toBe(
+      'Trop de demandes en ce moment. Réessayez dans 12 minutes.',
+    )
+    expect(lienRefuse(refus(undefined, { type: 'trop-de-liens' }))).toBe(
+      'Trop de demandes en ce moment. Réessayez plus tard.',
+    )
+    expect(lienRefuse(refus('60', { type: 'lien-deja-envoye' }))).toBe(
+      'Un lien a déjà été envoyé récemment à cette adresse. Réessayez dans une minute.',
     )
   })
 })

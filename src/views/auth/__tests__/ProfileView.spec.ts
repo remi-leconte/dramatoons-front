@@ -674,7 +674,7 @@ describe('ProfileView (adresse en attente de validation)', () => {
 
   it('donne l’attente quand l’adresse en attente a déjà reçu ses liens (429), sans dire qu’un lien est parti', async () => {
     vi.mocked(api.post).mockRejectedValue(
-      refus(429, {}, new AxiosHeaders({ 'retry-after': '900' })),
+      refus(429, { type: 'lien-deja-envoye' }, new AxiosHeaders({ 'retry-after': '900' })),
     )
     const vue = await ouvrir(EN_ATTENTE)
 
@@ -683,6 +683,21 @@ describe('ProfileView (adresse en attente de validation)', () => {
 
     expect(vue.get('.error-alert').text()).toBe(
       'Un lien a déjà été envoyé récemment à cette adresse. Réessayez dans 15 minutes.',
+    )
+    expect(vue.text()).not.toContain('Un nouveau lien de validation a été envoyé')
+  })
+
+  it('donne l’attente quand le site a envoyé trop de liens (429 « trop-de-liens »), sans dire qu’un lien est parti', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      refus(429, { type: 'trop-de-liens' }, new AxiosHeaders({ 'retry-after': '700' })),
+    )
+    const vue = await ouvrir(EN_ATTENTE)
+
+    await vue.get('.adresse-en-attente button').trigger('click')
+    await flushPromises()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de demandes en ce moment. Réessayez dans 12 minutes.',
     )
     expect(vue.text()).not.toContain('Un nouveau lien de validation a été envoyé')
   })

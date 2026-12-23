@@ -179,7 +179,7 @@ import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur } from '@/services/motDePasse'
-import { lienDejaEnvoye, tropDeTentatives } from '@/services/tentatives'
+import { lienRefuse, tropDeTentatives } from '@/services/tentatives'
 import { messageDuChamp } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 
@@ -345,7 +345,7 @@ const handleResendVerification = async () => {
     infoMessage.value = 'Un nouveau lien de validation a été envoyé sur votre adresse email.'
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 429) {
-      errorMessage.value = lienDejaEnvoye(error.response)
+      errorMessage.value = lienRefuse(error.response)
     } else if (isAxiosError(error) && error.response) {
       errorMessage.value = "Une erreur est survenue lors de l'envoi."
     } else {
