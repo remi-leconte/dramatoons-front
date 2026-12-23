@@ -101,6 +101,36 @@ describe('LoginView (connexion)', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  it('affiche le message de l’API pour un compte désactivé, sans se connecter', async () => {
+    const reponse = {
+      status: 401,
+      data: { type: 'compte-desactive', code: 401, message: 'Votre compte a été désactivé.' },
+    } as AxiosResponse
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, reponse),
+    )
+
+    const vue = await seConnecter()
+
+    expect(vue.get('.error-alert').text()).toBe('Votre compte a été désactivé.')
+    expect(useAuthStore().isAuthenticated).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('garde le message habituel pour un autre refus 401, quel que soit le message de l’API', async () => {
+    const reponse = {
+      status: 401,
+      data: { code: 401, message: 'Votre compte a été désactivé.' },
+    } as AxiosResponse
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, reponse),
+    )
+
+    const vue = await seConnecter()
+
+    expect(vue.get('.error-alert').text()).toBe('Identifiants incorrects. Veuillez réessayer.')
+  })
+
   it('signale trop de tentatives de connexion, en gardant les identifiants saisis', async () => {
     const reponse = {
       status: 429,
@@ -327,6 +357,19 @@ describe('LoginView (mot de passe fuité)', () => {
     expect(vue.find('#nouveauMotDePasse').exists()).toBe(false)
     expect((vue.get('#identifier').element as HTMLInputElement).value).toBe('lecteur')
     expect((vue.get('#password').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('revient au formulaire de connexion avec le message habituel si le compte a été désactivé entre-temps', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refus(401, { detail: 'Votre compte a été désactivé.' }),
+    )
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('.error-alert').text()).toBe('Identifiants incorrects. Veuillez réessayer.')
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(false)
+    expect(useAuthStore().isAuthenticated).toBe(false)
   })
 
   it('signale une erreur du serveur pendant le changement et reste sur l’écran', async () => {
