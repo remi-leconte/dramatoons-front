@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { AxiosError, type AxiosResponse } from 'axios'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import RegisterView from '@/views/auth/RegisterView.vue'
 import { AVERTISSEMENT_EMAIL } from '@/services/email'
@@ -284,6 +284,24 @@ describe('RegisterView (inscription)', () => {
 
     expect(vue.get('#username-erreur').text()).toBe('Ce nom d’utilisateur est déjà utilisé.')
     expect(vue.get('.alert-error').text()).toBe("Une erreur est survenue lors de l'inscription.")
+  })
+
+  it('donne l’attente quand trop d’inscriptions sont parties de la même connexion (429), sans changer de page', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Trop', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 429,
+        data: {},
+        headers: new AxiosHeaders({ 'retry-after': '1500' }),
+      } as unknown as AxiosResponse),
+    )
+
+    const vue = await inscrire('mon secret de lecture')
+
+    expect(vue.get('.alert-error').text()).toBe(
+      "Trop d'inscriptions depuis votre connexion. Réessayez dans 25 minutes.",
+    )
+    expect(vue.find('.erreur').exists()).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('prévient quand le serveur est injoignable', async () => {

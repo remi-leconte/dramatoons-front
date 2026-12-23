@@ -78,6 +78,7 @@ import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur } from '@/services/motDePasse'
 import { messageDuChamp, refusHorsDesChamps } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
+import { tropDInscriptions } from '@/services/tentatives'
 
 const router = useRouter()
 const loading = ref(false)
@@ -127,7 +128,9 @@ const handleRegister = async () => {
     const refusDeChamp = loginError.value || emailError.value || passwordError.value
     if (refusDeChamp && !refusHorsDesChamps(error, ['login', 'email', 'plainPassword'])) return
 
-    if (isAxiosError(error) && error.response) {
+    if (isAxiosError(error) && error.response?.status === 429) {
+      errorMessage.value = tropDInscriptions(error.response)
+    } else if (isAxiosError(error) && error.response) {
       errorMessage.value = "Une erreur est survenue lors de l'inscription."
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
