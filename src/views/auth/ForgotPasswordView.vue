@@ -48,6 +48,7 @@ import type { ForgotPasswordPayload } from '@/types'
 import { ref } from 'vue'
 import { isAxiosError } from 'axios'
 import api from '../../services/api'
+import { tropDeDemandes } from '@/services/tentatives'
 
 const email = ref('')
 const loading = ref(false)
@@ -67,6 +68,8 @@ const handleResetRequest = async () => {
     if (isAxiosError(error) && error.response) {
       if (error.response.status === 422) {
         errorMessage.value = 'Email incorrect. Veuillez réessayer.'
+      } else if (error.response.status === 429) {
+        errorMessage.value = tropDeDemandes(error.response)
       } else {
         errorMessage.value = 'Une erreur est survenue.'
       }

@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import UserListView from '@/views/admin/UserListView.vue'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
-vi.mock('@/services/api', () => ({ default: { get: vi.fn<AppelApi>() } }))
+vi.mock('@/services/api', () => ({
+  default: { get: vi.fn<AppelApi>(), post: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>() },
+}))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -57,5 +60,37 @@ describe('UserListView (administration des utilisateurs)', () => {
 
     await sans!.get('button.toggle-btn').trigger('click')
     expect(vue.get('.user-info').text()).toContain('Email : —')
+  })
+
+  it('donne l’attente quand le site a reçu trop de demandes de mot de passe oublié (429)', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        member: [
+          { id: 4, login: 'lecteur', email: 'lecteur@dramatoons.test', roles: ['ROLE_USER'] },
+        ],
+        totalItems: 1,
+      },
+    })
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 429,
+        data: {},
+        headers: new AxiosHeaders({ 'retry-after': '600' }),
+      } as AxiosResponse),
+    )
+    const alerte = vi.spyOn(window, 'alert').mockImplementation(() => {})
+
+    const vue = mount(UserListView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    await vue.get('button.action-btn').trigger('click')
+    await vue.get('.modal-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/forgot-password', {
+      email: 'lecteur@dramatoons.test',
+    })
+    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+      'Trop de demandes en ce moment. Réessayez dans 10 minutes.',
+    )
   })
 })

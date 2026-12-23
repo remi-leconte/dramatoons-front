@@ -18,6 +18,22 @@ export function tropDeTentatives(reponse: AxiosResponse): string {
   return `Trop de tentatives. Réessayez ${attente(reponse)}.`
 }
 
+/**
+ * Message d'un refus 429 de l'enregistrement du profil : l'API dit par son `type` si la limite atteinte est celle des
+ * changements du compte ou celle des essais du mot de passe actuel.
+ */
+export function profilRefuse(reponse: AxiosResponse): string {
+  if ((reponse.data as { type?: unknown } | undefined)?.type === 'trop-de-modifications') {
+    return `Trop de modifications de votre compte. Réessayez ${attente(reponse)}.`
+  }
+  return tropDeTentatives(reponse)
+}
+
+/** Message d'un refus 429 d'une limite de tout le site (mot de passe oublié, lien redemandé). */
+export function tropDeDemandes(reponse: AxiosResponse): string {
+  return `Trop de demandes en ce moment. Réessayez ${attente(reponse)}.`
+}
+
 /** Message d'un refus 429 de l'inscription. */
 export function tropDInscriptions(reponse: AxiosResponse): string {
   return `Trop d'inscriptions depuis votre connexion. Réessayez ${attente(reponse)}.`
@@ -29,7 +45,7 @@ export function tropDInscriptions(reponse: AxiosResponse): string {
  */
 export function lienRefuse(reponse: AxiosResponse): string {
   if ((reponse.data as { type?: unknown } | undefined)?.type === 'trop-de-liens') {
-    return `Trop de demandes en ce moment. Réessayez ${attente(reponse)}.`
+    return tropDeDemandes(reponse)
   }
   return `Un lien a déjà été envoyé récemment à cette adresse. Réessayez ${attente(reponse)}.`
 }

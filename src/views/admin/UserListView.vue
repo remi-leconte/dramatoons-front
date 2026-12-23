@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { isAxiosError } from 'axios'
 import api from '../../services/api'
+import { tropDeDemandes } from '@/services/tentatives'
 import type { User, HydraCollection, UserSortKey, SortOrderOption } from '@/types'
 
 const users = ref<User[]>([])
@@ -132,8 +134,12 @@ const handleConfirmAction = async () => {
       selectedUser.value.publish = updatedStatus
     }
   } catch (error) {
-    console.error("Erreur lors de l'action :", error)
-    alert('Une erreur est survenue lors du traitement.')
+    if (isAxiosError(error) && error.response?.status === 429) {
+      alert(tropDeDemandes(error.response))
+    } else {
+      console.error("Erreur lors de l'action :", error)
+      alert('Une erreur est survenue lors du traitement.')
+    }
   } finally {
     actionLoading.value = false
     closeModal()

@@ -361,6 +361,24 @@ describe('ProfileView (modification du profil)', () => {
     expect(useAuthStore().userId).toBe(12)
   })
 
+  it('affiche le refus après trop de changements du compte (429 « trop-de-modifications »), et reste connecté', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      refus(429, { type: 'trop-de-modifications' }, new AxiosHeaders({ 'retry-after': '1800' })),
+    )
+
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de modifications de votre compte. Réessayez dans 30 minutes.',
+    )
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   it("supprime le compte avec le mot de passe actuel, oublie la session et mène à l'accueil", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: null })
     const vue = await ouvrir()

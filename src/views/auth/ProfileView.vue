@@ -179,7 +179,7 @@ import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur } from '@/services/motDePasse'
-import { lienRefuse, tropDeTentatives } from '@/services/tentatives'
+import { lienRefuse, profilRefuse, tropDeTentatives } from '@/services/tentatives'
 import { messageDuChamp } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 
@@ -323,7 +323,7 @@ const handleUpdateProfile = async () => {
     if (passwordError.value || currentPasswordError.value || emailError.value) return
 
     if (isAxiosError(error) && error.response?.status === 429) {
-      errorMessage.value = tropDeTentatives(error.response)
+      errorMessage.value = profilRefuse(error.response)
     } else if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue lors de la mise à jour.'
     } else {
