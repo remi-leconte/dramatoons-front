@@ -103,8 +103,9 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 
-// Identifiant du refus : un 403 seul peut venir d'un autre contrôle de l'API
+// Identifiants des refus : un 403 seul peut venir d'un autre contrôle de l'API, un 401 seul d'identifiants faux
 const MOT_DE_PASSE_FUITE = 'mot-de-passe-fuite'
+const COMPTE_DESACTIVE = 'compte-desactive'
 
 const loading = ref(false)
 const motDePasseFuite = ref(false)
@@ -183,7 +184,9 @@ const handleLogin = async () => {
     await ouvrirSession(form.value.password)
   } catch (error) {
     if (isAxiosError(error) && error.response) {
-      if (error.response.status === 401) {
+      if (error.response.data?.type === COMPTE_DESACTIVE) {
+        errorMessage.value = error.response.data.message
+      } else if (error.response.status === 401) {
         errorMessage.value = 'Identifiants incorrects. Veuillez réessayer.'
       } else if (error.response.data?.type === MOT_DE_PASSE_FUITE) {
         infoMessage.value = ''
