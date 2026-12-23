@@ -66,7 +66,7 @@
                 type="button"
                 class="btn-link"
                 :disabled="sendingVerification || cancelling || loading || deleting"
-                @click="handleResendVerification(adresseEnAttente)"
+                @click="handleResendVerification"
               >
                 {{ sendingVerification ? 'Envoi...' : 'Renvoyer le lien de validation' }}
               </button>
@@ -179,7 +179,7 @@ import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur } from '@/services/motDePasse'
-import { tropDeTentatives } from '@/services/tentatives'
+import { lienDejaEnvoye, tropDeTentatives } from '@/services/tentatives'
 import { messageDuChamp } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 
@@ -334,17 +334,19 @@ const handleUpdateProfile = async () => {
   }
 }
 
-const handleResendVerification = async (adresse: string) => {
+const handleResendVerification = async () => {
   sendingVerification.value = true
   errorMessage.value = ''
   infoMessage.value = ''
 
   try {
-    await api.post<{ message?: string }>('/users/resend-verification', { email: adresse })
+    await api.post('/users/resend-verification')
 
     infoMessage.value = 'Un nouveau lien de validation a été envoyé sur votre adresse email.'
   } catch (error) {
-    if (isAxiosError(error) && error.response) {
+    if (isAxiosError(error) && error.response?.status === 429) {
+      errorMessage.value = lienDejaEnvoye(error.response)
+    } else if (isAxiosError(error) && error.response) {
       errorMessage.value = "Une erreur est survenue lors de l'envoi."
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'

@@ -17,3 +17,13 @@ export function tropDeTentativesDeConnexion(reponse: AxiosResponse): string {
 export function tropDeTentatives(reponse: AxiosResponse): string {
   return `Trop de tentatives. Réessayez ${attente(reponse)}.`
 }
+
+/** Message d'un refus 429 de l'inscription. */
+export function tropDInscriptions(reponse: AxiosResponse): string {
+  return `Trop d'inscriptions depuis votre connexion. Réessayez ${attente(reponse)}.`
+}
+
+/** Message d'un refus 429 du lien de validation redemandé depuis le profil. */
+export function lienDejaEnvoye(reponse: AxiosResponse): string {
+  return `Un lien a déjà été envoyé récemment à cette adresse. Réessayez ${attente(reponse)}.`
+}
