@@ -7,6 +7,7 @@ import { useAuthStore } from '../../stores/auth.ts'
 import api from '../../services/api'
 import { messageDuChamp } from '@/services/validation'
 import { adresseOuNull } from '@/services/email'
+import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 const route = useRoute()
 const router = useRouter()
@@ -103,7 +104,7 @@ const handleUpdate = async () => {
     alert(
       messageDuChamp(error, 'currentPassword')
         ? 'Pour changer votre propre login ou email, passez par votre profil.'
-        : 'Une erreur est survenue lors de la mise à jour.',
+        : messageDuChamp(error, 'login') || 'Une erreur est survenue lors de la mise à jour.',
     )
   } finally {
     saving.value = false
@@ -140,7 +141,15 @@ onMounted(() => fetchData())
       <form @submit.prevent="handleUpdate" class="detail-form">
         <div class="field">
           <label for="login">Login :</label>
-          <input id="login" v-model="user.login" class="app-input-field" required />
+          <input
+            id="login"
+            v-model="user.login"
+            class="app-input-field"
+            required
+            :maxlength="LONGUEUR_MAX_NOM_UTILISATEUR"
+            aria-describedby="login-aide"
+          />
+          <p id="login-aide" class="aide">{{ REGLE_NOM_UTILISATEUR }}</p>
         </div>
         <div class="field">
           <label>Email :</label>
@@ -232,6 +241,11 @@ onMounted(() => fetchData())
 .field input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+.aide {
+  margin: 6px 0 0;
+  color: #aaa;
+  font-size: 0.85rem;
 }
 .adresse-en-attente {
   margin: 0;
