@@ -2,6 +2,8 @@ import { AxiosHeaders, type AxiosResponse } from 'axios'
 import { describe, expect, it } from 'vitest'
 import {
   lienRefuse,
+  profilRefuse,
+  tropDeDemandes,
   tropDInscriptions,
   tropDeTentatives,
   tropDeTentativesDeConnexion,
@@ -84,5 +86,33 @@ describe('tropDInscriptions et lienRefuse (inscription et lien redemandé, aprè
     expect(lienRefuse(refus('60', { type: 'lien-deja-envoye' }))).toBe(
       'Un lien a déjà été envoyé récemment à cette adresse. Réessayez dans une minute.',
     )
+  })
+})
+
+describe('tropDeDemandes et profilRefuse (mot de passe oublié et profil, après la limite)', () => {
+  it('tropDeDemandes donne l’attente de la limite du site avec les mêmes variantes que la connexion', () => {
+    expect(tropDeDemandes(refus('60'))).toBe(
+      'Trop de demandes en ce moment. Réessayez dans une minute.',
+    )
+    expect(tropDeDemandes(refus('900'))).toBe(
+      'Trop de demandes en ce moment. Réessayez dans 15 minutes.',
+    )
+    expect(tropDeDemandes(refus())).toBe('Trop de demandes en ce moment. Réessayez plus tard.')
+  })
+
+  it('profilRefuse donne le message des changements quand l’API répond le type « trop-de-modifications »', () => {
+    expect(profilRefuse(refus('30', { type: 'trop-de-modifications' }))).toBe(
+      'Trop de modifications de votre compte. Réessayez dans une minute.',
+    )
+    expect(profilRefuse(refus('3600', { type: 'trop-de-modifications' }))).toBe(
+      'Trop de modifications de votre compte. Réessayez dans 60 minutes.',
+    )
+    expect(profilRefuse(refus(undefined, { type: 'trop-de-modifications' }))).toBe(
+      'Trop de modifications de votre compte. Réessayez plus tard.',
+    )
+  })
+
+  it('profilRefuse garde le message du mot de passe actuel pour un autre refus 429', () => {
+    expect(profilRefuse(refus('60'))).toBe('Trop de tentatives. Réessayez dans une minute.')
   })
 })
