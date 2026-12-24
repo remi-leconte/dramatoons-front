@@ -21,10 +21,12 @@
             autocomplete="username"
             placeholder="Votre pseudo"
             required
+            :maxlength="LONGUEUR_MAX_NOM_UTILISATEUR"
             :disabled="loading"
             :aria-invalid="loginError ? 'true' : undefined"
-            :aria-describedby="loginError ? 'username-erreur' : undefined"
+            :aria-describedby="loginError ? 'username-aide username-erreur' : 'username-aide'"
           />
+          <p id="username-aide" class="aide">{{ REGLE_NOM_UTILISATEUR }}</p>
           <p v-if="loginError" id="username-erreur" class="erreur">{{ loginError }}</p>
         </div>
 
@@ -78,6 +80,7 @@ import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur } from '@/services/motDePasse'
 import { messageDuChamp, refusHorsDesChamps } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
+import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 import { tropDInscriptions } from '@/services/tentatives'
 
 const router = useRouter()

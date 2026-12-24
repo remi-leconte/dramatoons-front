@@ -28,8 +28,13 @@
             type="text"
             autocomplete="username"
             required
+            :maxlength="LONGUEUR_MAX_NOM_UTILISATEUR"
             :disabled="loading || deleting"
+            :aria-invalid="loginError ? 'true' : undefined"
+            :aria-describedby="loginError ? 'username-aide username-erreur' : 'username-aide'"
           />
+          <p id="username-aide" class="aide">{{ REGLE_NOM_UTILISATEUR }}</p>
+          <p v-if="loginError" id="username-erreur" class="erreur">{{ loginError }}</p>
         </div>
 
         <div class="input-group">
@@ -182,6 +187,7 @@ import { erreurDeLongueur } from '@/services/motDePasse'
 import { lienRefuse, profilRefuse, tropDeTentatives } from '@/services/tentatives'
 import { messageDuChamp } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
+import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 interface ProfileForm {
   id?: number
@@ -205,6 +211,7 @@ const errorMessage = ref('')
 const passwordError = ref('')
 const currentPasswordError = ref('')
 const emailError = ref('')
+const loginError = ref('')
 const infoMessage = ref('')
 const deletePassword = ref('')
 const deletePasswordError = ref('')
@@ -269,6 +276,7 @@ const handleUpdateProfile = async () => {
   infoMessage.value = ''
   currentPasswordError.value = ''
   emailError.value = ''
+  loginError.value = ''
   passwordError.value = form.value.newPassword ? erreurDeLongueur(form.value.newPassword) : ''
   if (passwordError.value) return
 
@@ -319,8 +327,10 @@ const handleUpdateProfile = async () => {
     passwordError.value = messageDuChamp(error, 'plainPassword')
     currentPasswordError.value = messageDuChamp(error, 'currentPassword')
     emailError.value = messageDuChamp(error, 'email')
+    loginError.value = messageDuChamp(error, 'login')
     // Limite acceptée : un autre champ refusé dans la même réponse n'apparaît qu'au renvoi suivant (front#222)
-    if (passwordError.value || currentPasswordError.value || emailError.value) return
+    if (passwordError.value || currentPasswordError.value || emailError.value || loginError.value)
+      return
 
     if (isAxiosError(error) && error.response?.status === 429) {
       errorMessage.value = profilRefuse(error.response)

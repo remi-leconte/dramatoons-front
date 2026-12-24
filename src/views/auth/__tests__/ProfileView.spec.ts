@@ -6,6 +6,7 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ProfileView from '@/views/auth/ProfileView.vue'
 import { AVERTISSEMENT_EMAIL } from '@/services/email'
+import { REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -181,6 +182,51 @@ describe('ProfileView (modification du profil)', () => {
     expect(vue.get('#email').attributes('aria-invalid')).toBe('true')
     expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide email-erreur')
     expect(vue.text()).not.toContain('Une erreur est survenue lors de la mise à jour.')
+  })
+
+  it('affiche la règle sous le nom d’utilisateur, reliée au champ, qui s’arrête à 30 caractères', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('#username-aide').text()).toBe(REGLE_NOM_UTILISATEUR)
+    expect(vue.get('#username').attributes('aria-describedby')).toBe('username-aide')
+    expect(vue.get('#username').attributes('maxlength')).toBe('30')
+  })
+
+  it('un nom hors règle est refusé avec le message de l’API sous le champ du nom, et reste connecté', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      refus(422, {
+        violations: [
+          {
+            propertyPath: 'login',
+            message:
+              "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
+          },
+        ],
+      }),
+    )
+
+    await vue.get('#username').setValue('abc')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('#username-erreur').text()).toBe(
+      "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
+    )
+    expect(vue.get('#username').attributes('aria-invalid')).toBe('true')
+    expect(vue.get('#username').attributes('aria-describedby')).toBe(
+      'username-aide username-erreur',
+    )
+    expect(vue.text()).not.toContain('Une erreur est survenue lors de la mise à jour.')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(useAuthStore().user).not.toBeNull()
+
+    vi.mocked(api.patch).mockResolvedValue({ data: PROFIL })
+    await vue.get('#username').setValue('lecteur')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(vue.find('#username-erreur').exists()).toBe(false)
   })
 
   it('refuse avant l’envoi un nouveau mot de passe de 14 caractères, avec le message sous le champ', async () => {
