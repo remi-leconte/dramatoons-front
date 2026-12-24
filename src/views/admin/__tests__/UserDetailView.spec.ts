@@ -140,6 +140,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
   })
 
   it('un login hors règle est refusé avec le message de l’API', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const vue = await afficher()
     vi.mocked(api.patch).mockRejectedValue(
       new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
