@@ -28,8 +28,13 @@
             type="text"
             autocomplete="username"
             required
+            :maxlength="LONGUEUR_MAX_NOM_UTILISATEUR"
             :disabled="loading || deleting"
+            :aria-invalid="loginError ? 'true' : undefined"
+            :aria-describedby="loginError ? 'username-aide username-erreur' : 'username-aide'"
           />
+          <p id="username-aide" class="aide">{{ REGLE_NOM_UTILISATEUR }}</p>
+          <p v-if="loginError" id="username-erreur" class="erreur">{{ loginError }}</p>
         </div>
 
         <div class="input-group">
@@ -66,7 +71,7 @@
                 type="button"
                 class="btn-link"
                 :disabled="sendingVerification || cancelling || loading || deleting"
-                @click="handleResendVerification(adresseEnAttente)"
+                @click="handleResendVerification"
               >
                 {{ sendingVerification ? 'Envoi...' : 'Renvoyer le lien de validation' }}
               </button>
@@ -179,9 +184,10 @@ import { useAuthStore } from '../../stores/auth'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { erreurDeLongueur } from '@/services/motDePasse'
-import { tropDeTentatives } from '@/services/tentatives'
+import { lienRefuse, profilRefuse, tropDeTentatives } from '@/services/tentatives'
 import { messageDuChamp } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
+import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 interface ProfileForm {
   id?: number
@@ -205,6 +211,7 @@ const errorMessage = ref('')
 const passwordError = ref('')
 const currentPasswordError = ref('')
 const emailError = ref('')
+const loginError = ref('')
 const infoMessage = ref('')
 const deletePassword = ref('')
 const deletePasswordError = ref('')
@@ -269,6 +276,7 @@ const handleUpdateProfile = async () => {
   infoMessage.value = ''
   currentPasswordError.value = ''
   emailError.value = ''
+  loginError.value = ''
   passwordError.value = form.value.newPassword ? erreurDeLongueur(form.value.newPassword) : ''
   if (passwordError.value) return
 
@@ -319,11 +327,13 @@ const handleUpdateProfile = async () => {
     passwordError.value = messageDuChamp(error, 'plainPassword')
     currentPasswordError.value = messageDuChamp(error, 'currentPassword')
     emailError.value = messageDuChamp(error, 'email')
+    loginError.value = messageDuChamp(error, 'login')
     // Limite acceptée : un autre champ refusé dans la même réponse n'apparaît qu'au renvoi suivant (front#222)
-    if (passwordError.value || currentPasswordError.value || emailError.value) return
+    if (passwordError.value || currentPasswordError.value || emailError.value || loginError.value)
+      return
 
     if (isAxiosError(error) && error.response?.status === 429) {
-      errorMessage.value = tropDeTentatives(error.response)
+      errorMessage.value = profilRefuse(error.response)
     } else if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue lors de la mise à jour.'
     } else {
@@ -334,17 +344,19 @@ const handleUpdateProfile = async () => {
   }
 }
 
-const handleResendVerification = async (adresse: string) => {
+const handleResendVerification = async () => {
   sendingVerification.value = true
   errorMessage.value = ''
   infoMessage.value = ''
 
   try {
-    await api.post<{ message?: string }>('/users/resend-verification', { email: adresse })
+    await api.post('/users/resend-verification')
 
     infoMessage.value = 'Un nouveau lien de validation a été envoyé sur votre adresse email.'
   } catch (error) {
-    if (isAxiosError(error) && error.response) {
+    if (isAxiosError(error) && error.response?.status === 429) {
+      errorMessage.value = lienRefuse(error.response)
+    } else if (isAxiosError(error) && error.response) {
       errorMessage.value = "Une erreur est survenue lors de l'envoi."
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'

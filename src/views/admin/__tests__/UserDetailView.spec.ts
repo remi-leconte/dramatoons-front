@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import UserDetailView from '@/views/admin/UserDetailView.vue'
+import { REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -127,6 +128,41 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     )
     expect(vue.get('.adresse-en-attente').text()).toBe(
       'En attente de validation nouveau@dramatoons.test',
+    )
+  })
+
+  it('affiche la règle sous le login, reliée au champ, qui s’arrête à 30 caractères', async () => {
+    const vue = await afficher()
+
+    expect(vue.get('#login-aide').text()).toBe(REGLE_NOM_UTILISATEUR)
+    expect(vue.get('#login').attributes('aria-describedby')).toBe('login-aide')
+    expect(vue.get('#login').attributes('maxlength')).toBe('30')
+  })
+
+  it('un login hors règle est refusé avec le message de l’API', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const vue = await afficher()
+    vi.mocked(api.patch).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 422,
+        data: {
+          violations: [
+            {
+              propertyPath: 'login',
+              message:
+                "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
+            },
+          ],
+        },
+      } as AxiosResponse),
+    )
+
+    await vue.get('#login').setValue('abc')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+      "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
     )
   })
 

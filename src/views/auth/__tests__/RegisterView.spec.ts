@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { AxiosError, type AxiosResponse } from 'axios'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import RegisterView from '@/views/auth/RegisterView.vue'
 import { AVERTISSEMENT_EMAIL } from '@/services/email'
+import { REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -60,6 +61,14 @@ describe('RegisterView (inscription)', () => {
 
     expect(vue.get('#email-aide').text()).toBe(AVERTISSEMENT_EMAIL)
     expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide')
+  })
+
+  it('affiche la règle sous le nom d’utilisateur, reliée au champ, qui s’arrête à 30 caractères', () => {
+    const vue = mount(RegisterView, { global: { stubs: { RouterLink: true } } })
+
+    expect(vue.get('#username-aide').text()).toBe(REGLE_NOM_UTILISATEUR)
+    expect(vue.get('#username').attributes('aria-describedby')).toBe('username-aide')
+    expect(vue.get('#username').attributes('maxlength')).toBe('30')
   })
 
   async function inscrire(motDePasse: string) {
@@ -143,9 +152,31 @@ describe('RegisterView (inscription)', () => {
 
     expect(vue.get('#username-erreur').text()).toBe('Ce nom d’utilisateur est déjà utilisé.')
     expect(vue.get('#username').attributes('aria-invalid')).toBe('true')
-    expect(vue.get('#username').attributes('aria-describedby')).toBe('username-erreur')
+    expect(vue.get('#username').attributes('aria-describedby')).toBe(
+      'username-aide username-erreur',
+    )
     expect(vue.find('#email-erreur').exists()).toBe(false)
     expect(vue.get('#email').attributes('aria-invalid')).toBeUndefined()
+    expect(vue.find('.alert-error').exists()).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('affiche sous le nom d’utilisateur le refus d’un nom hors règle', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      refus([
+        {
+          propertyPath: 'login',
+          message:
+            "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
+        },
+      ]),
+    )
+
+    const vue = await inscrire('mon secret de lecture')
+
+    expect(vue.get('#username-erreur').text()).toBe(
+      "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
+    )
     expect(vue.find('.alert-error').exists()).toBe(false)
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -284,6 +315,24 @@ describe('RegisterView (inscription)', () => {
 
     expect(vue.get('#username-erreur').text()).toBe('Ce nom d’utilisateur est déjà utilisé.')
     expect(vue.get('.alert-error').text()).toBe("Une erreur est survenue lors de l'inscription.")
+  })
+
+  it('donne l’attente quand trop d’inscriptions sont parties de la même connexion (429), sans changer de page', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Trop', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 429,
+        data: {},
+        headers: new AxiosHeaders({ 'retry-after': '1500' }),
+      } as unknown as AxiosResponse),
+    )
+
+    const vue = await inscrire('mon secret de lecture')
+
+    expect(vue.get('.alert-error').text()).toBe(
+      "Trop d'inscriptions depuis votre connexion. Réessayez dans 25 minutes.",
+    )
+    expect(vue.find('.erreur').exists()).toBe(false)
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('prévient quand le serveur est injoignable', async () => {

@@ -6,6 +6,7 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import ProfileView from '@/views/auth/ProfileView.vue'
 import { AVERTISSEMENT_EMAIL } from '@/services/email'
+import { REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -181,6 +182,51 @@ describe('ProfileView (modification du profil)', () => {
     expect(vue.get('#email').attributes('aria-invalid')).toBe('true')
     expect(vue.get('#email').attributes('aria-describedby')).toBe('email-aide email-erreur')
     expect(vue.text()).not.toContain('Une erreur est survenue lors de la mise à jour.')
+  })
+
+  it('affiche la règle sous le nom d’utilisateur, reliée au champ, qui s’arrête à 30 caractères', async () => {
+    const vue = await ouvrir()
+
+    expect(vue.get('#username-aide').text()).toBe(REGLE_NOM_UTILISATEUR)
+    expect(vue.get('#username').attributes('aria-describedby')).toBe('username-aide')
+    expect(vue.get('#username').attributes('maxlength')).toBe('30')
+  })
+
+  it('un nom hors règle est refusé avec le message de l’API sous le champ du nom, et reste connecté', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      refus(422, {
+        violations: [
+          {
+            propertyPath: 'login',
+            message:
+              "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
+          },
+        ],
+      }),
+    )
+
+    await vue.get('#username').setValue('abc')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('#username-erreur').text()).toBe(
+      "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
+    )
+    expect(vue.get('#username').attributes('aria-invalid')).toBe('true')
+    expect(vue.get('#username').attributes('aria-describedby')).toBe(
+      'username-aide username-erreur',
+    )
+    expect(vue.text()).not.toContain('Une erreur est survenue lors de la mise à jour.')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(useAuthStore().user).not.toBeNull()
+
+    vi.mocked(api.patch).mockResolvedValue({ data: PROFIL })
+    await vue.get('#username').setValue('lecteur')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+    expect(vue.find('#username-erreur').exists()).toBe(false)
   })
 
   it('refuse avant l’envoi un nouveau mot de passe de 14 caractères, avec le message sous le champ', async () => {
@@ -359,6 +405,24 @@ describe('ProfileView (modification du profil)', () => {
 
     expect(vue.get('.error-alert').text()).toBe('Trop de tentatives. Réessayez dans une minute.')
     expect(useAuthStore().userId).toBe(12)
+  })
+
+  it('affiche le refus après trop de changements du compte (429 « trop-de-modifications »), et reste connecté', async () => {
+    const vue = await ouvrir()
+    vi.mocked(api.patch).mockRejectedValue(
+      refus(429, { type: 'trop-de-modifications' }, new AxiosHeaders({ 'retry-after': '1800' })),
+    )
+
+    await vue.get('#newPassword').setValue('nouveau mot de passe')
+    await vue.get('#currentPassword').setValue(ACTUEL)
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de modifications de votre compte. Réessayez dans 30 minutes.',
+    )
+    expect(useAuthStore().userId).toBe(12)
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it("supprime le compte avec le mot de passe actuel, oublie la session et mène à l'accueil", async () => {
@@ -665,12 +729,41 @@ describe('ProfileView (adresse en attente de validation)', () => {
     await vue.get('.adresse-en-attente button').trigger('click')
     await flushPromises()
 
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification', {
-      email: 'attente@dramatoons.test',
-    })
+    // Sans adresse : l'API renvoie le lien à l'adresse en attente du compte connecté
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/resend-verification')
     expect(vue.text()).toContain(
       'Un nouveau lien de validation a été envoyé sur votre adresse email.',
     )
+  })
+
+  it('donne l’attente quand l’adresse en attente a déjà reçu ses liens (429), sans dire qu’un lien est parti', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      refus(429, { type: 'lien-deja-envoye' }, new AxiosHeaders({ 'retry-after': '900' })),
+    )
+    const vue = await ouvrir(EN_ATTENTE)
+
+    await vue.get('.adresse-en-attente button').trigger('click')
+    await flushPromises()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Un lien a déjà été envoyé récemment à cette adresse. Réessayez dans 15 minutes.',
+    )
+    expect(vue.text()).not.toContain('Un nouveau lien de validation a été envoyé')
+  })
+
+  it('donne l’attente quand le site a envoyé trop de liens (429 « trop-de-liens »), sans dire qu’un lien est parti', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      refus(429, { type: 'trop-de-liens' }, new AxiosHeaders({ 'retry-after': '700' })),
+    )
+    const vue = await ouvrir(EN_ATTENTE)
+
+    await vue.get('.adresse-en-attente button').trigger('click')
+    await flushPromises()
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de demandes en ce moment. Réessayez dans 12 minutes.',
+    )
+    expect(vue.text()).not.toContain('Un nouveau lien de validation a été envoyé')
   })
 
   it('un compte sans email affiche « Aucune adresse email » et l’adresse en attente, avec un seul bouton de renvoi', async () => {
