@@ -1,6 +1,15 @@
 server {
     listen 80;
     root /usr/share/nginx/html;
+    server_tokens off;
+
+    # Sans merge, le Cache-Control d'une location annulerait les en-têtes ci-dessous
+    add_header_inherit merge;
+
+    # blob: : aperçu d'une couverture avant son envoi ; data: : petites images que Vite inclut dans le code
+    add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ${API_URL}; img-src 'self' ${API_URL} blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     # Fichiers construits par Vite : leur nom contient une empreinte qui change à chaque version,
     # ils peuvent donc rester longtemps en cache. Un fichier d'une ancienne version, absent de

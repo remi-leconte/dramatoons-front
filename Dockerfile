@@ -29,7 +29,8 @@ FROM nginx:1.31.3-alpine3.24 AS prod
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-COPY ./docker/nginx.conf /etc/nginx/conf.d/default.conf
+# Rempli au démarrage par l'image nginx, avec API_URL
+COPY ./docker/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY ./docker/config.js.template /etc/dramatoons/config.js.template
 COPY --chmod=755 ./docker/40-config-js.sh /docker-entrypoint.d/40-config-js.sh
 
