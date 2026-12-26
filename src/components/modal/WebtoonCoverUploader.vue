@@ -76,7 +76,7 @@ const handleFileChange = (event: Event) => {
       ref="fileInputRef"
       type="file"
       accept="image/jpeg"
-      style="display: none"
+      hidden
       @change="handleFileChange"
     />
   </div>
