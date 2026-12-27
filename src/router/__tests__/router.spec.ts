@@ -133,4 +133,13 @@ describe('router (pages et défilement)', () => {
       top: 20,
     })
   })
+
+  it.each(['/verify', '/reset-password'])(
+    'ouvre %s en haut quand les paramètres du lien reçu par mail suivent un « # »',
+    (page) => {
+      const lien = router.resolve(`${page}#token=abc`) as unknown as RouteLocationNormalized
+
+      expect(defiler(lien, lien, null)).toEqual({ top: 0 })
+    },
+  )
 })

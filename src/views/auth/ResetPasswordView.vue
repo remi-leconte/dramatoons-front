@@ -45,22 +45,25 @@
 
 <script setup lang="ts">
 import type { ResetPasswordPayload } from '@/types'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
+import { useFragmentDuLien } from '@/composables/useFragmentDuLien'
 import { erreurDeLongueur } from '@/services/motDePasse'
 import { messageDuChamp } from '@/services/validation'
 
 const route = useRoute()
 const router = useRouter()
+const fragment = useFragmentDuLien()
 
 const loading = ref(false)
 const errorMessage = ref('')
 const passwordError = ref('')
 
 const token = computed<string | null>(() => {
+  if (fragment.value) return fragment.value.get('token')
   const queryToken = route.query.token
   if (Array.isArray(queryToken)) return queryToken[0] ?? null
   return queryToken ?? null
@@ -69,11 +72,17 @@ const token = computed<string | null>(() => {
 const newPassword = ref('')
 const confirmPassword = ref('')
 
+watch(token, () => {
+  errorMessage.value = ''
+  passwordError.value = ''
+})
+
 const handleResetPassword = async () => {
   errorMessage.value = ''
   passwordError.value = ''
 
-  if (!token.value) {
+  const jeton = token.value
+  if (!jeton) {
     errorMessage.value = 'Le jeton de réinitialisation est manquant.'
     return
   }
@@ -90,13 +99,15 @@ const handleResetPassword = async () => {
 
   try {
     const payload: ResetPasswordPayload = {
-      token: token.value,
+      token: jeton,
       password: newPassword.value,
     }
 
     await api.post('/users/reset-password', payload)
     router.push({ path: '/login', query: { status: 'resetPassword' } })
   } catch (error) {
+    if (token.value !== jeton) return
+
     passwordError.value = messageDuChamp(error, 'password')
     if (passwordError.value) return
 

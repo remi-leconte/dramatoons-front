@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import {
   MIN_RELOAD_INTERVAL_MS,
   RELOAD_KEY,
+  chargerPage,
   createPreloadErrorHandler,
   trackRequestedPath,
 } from '@/services/reloadOnUpdate'
@@ -111,5 +112,31 @@ describe('trackRequestedPath', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [] })
 
     expect(trackRequestedPath(router, '/admin/webtoons')()).toBe('/admin/webtoons')
+  })
+})
+
+describe('chargerPage', () => {
+  const affichee = (href: string) => ({
+    href,
+    assign: vi.fn<(adresse: string | URL) => void>(),
+    reload: vi.fn<() => void>(),
+  })
+
+  it('recharge la page affichée, même quand son adresse contient un « # »', () => {
+    const location = affichee('https://dramatoons.ovh/verify#token=a%2Bb')
+
+    chargerPage('/verify#token=a%2Bb', location)
+
+    expect(location.reload).toHaveBeenCalledOnce()
+    expect(location.assign).not.toHaveBeenCalled()
+  })
+
+  it.each(['/privacy#retrait', '/verify?token=b'])('ouvre une autre adresse : %s', (adresse) => {
+    const location = affichee('https://dramatoons.ovh/verify#token=a')
+
+    chargerPage(adresse, location)
+
+    expect(location.assign).toHaveBeenCalledExactlyOnceWith(adresse)
+    expect(location.reload).not.toHaveBeenCalled()
   })
 })

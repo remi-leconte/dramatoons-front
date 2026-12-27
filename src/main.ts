@@ -8,7 +8,11 @@ import router from './router'
 
 import '@fontsource-variable/inter'
 import './assets/base.css'
-import { createPreloadErrorHandler, trackRequestedPath } from './services/reloadOnUpdate'
+import {
+  chargerPage,
+  createPreloadErrorHandler,
+  trackRequestedPath,
+} from './services/reloadOnUpdate'
 
 const app = createApp(App)
 
@@ -21,7 +25,7 @@ const requestedPath = trackRequestedPath(
 )
 window.addEventListener(
   'vite:preloadError',
-  createPreloadErrorHandler(() => window.location.assign(requestedPath())),
+  createPreloadErrorHandler(() => chargerPage(requestedPath())),
 )
 
 app.mount('#app')
