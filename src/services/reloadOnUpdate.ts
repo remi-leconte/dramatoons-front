@@ -45,3 +45,17 @@ export function trackRequestedPath(router: Router, initialPath: string): () => s
   })
   return () => requestedPath
 }
+
+// Vers la page déjà affichée, une adresse avec « # » ne fait que défiler : seul reload() la recharge.
+export function chargerPage(
+  adresse: string,
+  location: Pick<Location, 'href' | 'assign' | 'reload'> = window.location,
+): void {
+  const affichee = new URL(location.href)
+  const demandee = new URL(adresse, affichee)
+  if (demandee.pathname === affichee.pathname && demandee.search === affichee.search) {
+    location.reload()
+  } else {
+    location.assign(adresse)
+  }
+}
