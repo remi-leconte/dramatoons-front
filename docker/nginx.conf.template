@@ -6,7 +6,8 @@ server {
     # Les accès sont notés par le proxy, seul à le faire
     access_log off;
 
-    # Même niveau que le nginx de l'API, au lieu de celui de l'image (notice)
+    # Au niveau de l'image, notice, nginx peut écrire une ligne avec l'adresse complète d'une visite réussie : ce serait
+    # noter un accès, ce que seul le proxy doit faire
     error_log /dev/stderr error;
 
     # Sans merge, le Cache-Control d'une location annulerait les en-têtes ci-dessous
