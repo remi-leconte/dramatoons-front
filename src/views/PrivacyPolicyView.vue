@@ -2,7 +2,7 @@
   <div class="privacy-container">
     <div class="privacy-card">
       <h1>Politique de confidentialité</h1>
-      <p class="last-updated">Dernière mise à jour : 24 novembre 2026</p>
+      <p class="last-updated">Dernière mise à jour : 27 décembre 2026</p>
 
       <p>
         <strong>Dramatoons</strong> (<a href="https://dramatoons.ovh" target="_blank" rel="noopener"
@@ -21,6 +21,10 @@
           <strong>Données d'utilisation :</strong> Progression de lecture (statut de lecture,
           chapitres sauvegardés, notes personnelles).
         </li>
+        <li>
+          <strong>Journaux du serveur :</strong> traces techniques des visites et des erreurs,
+          décrites à la section 4.
+        </li>
       </ul>
 
       <h2>2. Utilisation des données</h2>
@@ -31,6 +35,7 @@
           Enregistrer vos notes et votre avancement de lecture, consultables sur le site et dans
           l'extension navigateur.
         </li>
+        <li>Protéger le site et comprendre ses pannes, grâce aux journaux du serveur.</li>
       </ul>
 
       <h2>3. Partage des données</h2>
@@ -39,7 +44,31 @@
         commerciales ou publicitaires.
       </p>
 
-      <h2>4. Extension navigateur Dramatoons Highlighter</h2>
+      <h2>4. Journaux du serveur</h2>
+      <p>
+        Comme tout site, Dramatoons garde une trace technique de son activité, sur son propre
+        serveur. Elle sert uniquement à la sécurité du site (repérer et bloquer une attaque) et à
+        comprendre ses pannes, jamais à suivre vos lectures ni à mesurer la fréquentation.
+      </p>
+      <ul>
+        <li>
+          <strong>Journal des accès :</strong> pour chaque visite, votre adresse IP, la date et
+          l'heure, la page demandée, la réponse du site et le type de navigateur. Les échanges de
+          l'extension avec Dramatoons sont notés de la même façon.
+        </li>
+        <li>
+          <strong>Journal des erreurs :</strong> quand un problème survient, les détails techniques
+          utiles pour le comprendre, qui peuvent contenir votre adresse IP, votre nom d'utilisateur,
+          votre adresse e-mail et l'adresse complète de la page demandée et de celle d'où vous
+          venez, recherche comprise.
+        </li>
+        <li>
+          <strong>Durée :</strong> ces journaux sont gardés 6 mois au plus, puis effacés
+          automatiquement.
+        </li>
+      </ul>
+
+      <h2>5. Extension navigateur Dramatoons Highlighter</h2>
       <p>
         L'extension fonctionne sur Firefox, Chrome et les autres navigateurs basés sur Chromium.
         Elle ne communique qu'avec l'API de Dramatoons (<code>api.dramatoons.ovh</code>).
@@ -63,7 +92,7 @@
         </li>
       </ul>
 
-      <h2>5. Vos droits et contact</h2>
+      <h2>6. Vos droits et contact</h2>
       <p>
         Conformément à la réglementation sur la protection des données (RGPD), vous disposez d'un
         droit d'accès, de modification et de suppression de vos données. Pour toute demande, vous
