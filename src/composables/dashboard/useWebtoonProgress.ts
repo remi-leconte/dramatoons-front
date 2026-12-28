@@ -2,6 +2,7 @@ import api from '../../services/api'
 import { useAuthStore } from '../../stores/auth'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
 import type { Webtoon, Progress, ProgressState } from '@/types'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const LEAVE_UNPUBLISHED_MESSAGE =
   "Ce Webtoon n'est plus disponible, vous n'y aurez plus accès si vous arrêtez de le suivre. Continuer ?"
@@ -97,7 +98,7 @@ export function useWebtoonProgress() {
       await enregistrement
       return !progress.id && losesAccessWithoutProgress(webtoon)
     } catch (error) {
-      console.error(error)
+      signalerErreur(error)
       Object.assign(progress, file.enregistre)
       return false
     } finally {

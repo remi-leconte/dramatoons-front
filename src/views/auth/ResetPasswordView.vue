@@ -53,6 +53,7 @@ import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { useFragmentDuLien } from '@/composables/useFragmentDuLien'
 import { erreurDeLongueur } from '@/services/motDePasse'
 import { messageDuChamp } from '@/services/validation'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
 const router = useRouter()
@@ -106,6 +107,8 @@ const handleResetPassword = async () => {
     await api.post('/users/reset-password', payload)
     router.push({ path: '/login', query: { status: 'resetPassword' } })
   } catch (error) {
+    // 400 : lien expiré
+    signalerErreur(error, [400])
     if (token.value !== jeton) return
 
     passwordError.value = messageDuChamp(error, 'password')

@@ -29,7 +29,9 @@ FROM nginx:1.31.3-alpine3.24 AS prod
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Rempli au démarrage par l'image nginx, avec API_URL
+# L'image nginx ne remplace dans son modèle que les variables définies : facultative, celle-ci l'est toujours, vide
+ENV SENTRY_ORIGIN=
+# Rempli au démarrage par l'image nginx, avec API_URL et SENTRY_ORIGIN
 COPY ./docker/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY ./docker/config.js.template /etc/dramatoons/config.js.template
 COPY --chmod=755 ./docker/40-config-js.sh /docker-entrypoint.d/40-config-js.sh

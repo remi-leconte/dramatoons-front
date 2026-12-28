@@ -15,6 +15,7 @@ import WebtoonModal from '../components/dashboard/WebtoonModal.vue'
 import DashboardHeader from '../components/dashboard/DashboardHeader.vue'
 import DashboardFilterBar from '../components/dashboard/DashboardFilterBar.vue'
 import ScrollToTopButton from '../components/dashboard/ScrollToTopButton.vue'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -53,7 +54,7 @@ const fetchWebtoons = async () => {
     webtoons.value.push(...data.member)
     nextPageUrl.value = data.view?.next ?? null
   } catch (error) {
-    console.error(error)
+    signalerErreur(error)
     nextPageUrl.value = null
   } finally {
     loading.value = false

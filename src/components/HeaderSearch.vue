@@ -4,6 +4,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { Webtoon, HydraCollection, ProgressState } from '@/types'
 import api from '../services/api'
 import { coverUrl } from '../services/cover'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const emit = defineEmits<{
   (e: 'selectWebtoon', webtoon: Webtoon): void
@@ -41,7 +42,7 @@ const handleInput = () => {
       })
       results.value = data.member
     } catch (error) {
-      console.error('Erreur lors de la recherche dans le header :', error)
+      signalerErreur(error)
       results.value = []
     } finally {
       loading.value = false

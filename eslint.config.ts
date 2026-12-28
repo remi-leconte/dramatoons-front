@@ -26,6 +26,25 @@ export default defineConfigWithVueTs(
     files: ['src/**/__tests__/*'],
   },
 
+  {
+    files: ['src/**/*.{vue,ts}'],
+    // Seule exception : un stockage du navigateur indisponible, propre à chaque navigateur
+    ignores: [
+      'src/**/__tests__/*',
+      'src/services/reloadOnUpdate.ts',
+      'src/composables/dashboard/useWebtoonSearch.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CatchClause:not(:has(CallExpression[callee.name='signalerErreur']))",
+          message: 'Une erreur attrapée passe par signalerErreur() (src/services/suiviErreurs.ts).',
+        },
+      ],
+    },
+  },
+
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),
 
   skipFormatting,

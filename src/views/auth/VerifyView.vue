@@ -47,6 +47,7 @@ import { useRouter, useRoute } from 'vue-router'
 import api from '../../services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useFragmentDuLien } from '@/composables/useFragmentDuLien'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const PARAMETRES_DU_LIEN = ['expires', 'id', 'signature', 'token']
 
@@ -94,11 +95,12 @@ const verifier = async () => {
     if (authStore.isAuthenticated) {
       if (!lienRemplace()) successMessage.value = 'Votre adresse email est vérifiée.'
       // Sans attendre : une panne laisse seulement le compte en mémoire tel qu'avant, relu par le profil
-      authStore.reloadSession().catch(() => {})
+      authStore.reloadSession().catch((error) => signalerErreur(error))
     } else if (!lienRemplace()) {
       router.push({ path: '/login', query: { status: 'verified' } })
     }
   } catch (error) {
+    signalerErreur(error, [400])
     if (lienRemplace()) return
 
     if (isAxiosError(error) && error.response?.status === 409) {

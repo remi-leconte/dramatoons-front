@@ -49,6 +49,7 @@ import { ref } from 'vue'
 import { isAxiosError } from 'axios'
 import api from '../../services/api'
 import { tropDeDemandes } from '@/services/tentatives'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const email = ref('')
 const loading = ref(false)
@@ -65,6 +66,7 @@ const handleResetRequest = async () => {
 
     isSent.value = true
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error) && error.response) {
       if (error.response.status === 422) {
         errorMessage.value = 'Email incorrect. Veuillez réessayer.'

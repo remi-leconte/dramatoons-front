@@ -82,6 +82,7 @@ import { messageDuChamp, refusHorsDesChamps } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 import { tropDInscriptions } from '@/services/tentatives'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const router = useRouter()
 const loading = ref(false)
@@ -125,6 +126,7 @@ const handleRegister = async () => {
     const status = payload.email ? 'registered' : 'registeredWithoutEmail'
     router.push({ path: '/login', query: { status } })
   } catch (error) {
+    signalerErreur(error)
     loginError.value = messageDuChamp(error, 'login')
     emailError.value = messageDuChamp(error, 'email')
     passwordError.value = messageDuChamp(error, 'plainPassword')
