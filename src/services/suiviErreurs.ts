@@ -101,8 +101,8 @@ export function demarrerSuiviErreurs(app: App, options: Pick<BrowserOptions, 'tr
 }
 
 /**
- * Pour tout `catch` qui peut recevoir autre chose qu'un échec attendu. `codesAttendus` : les 400, 405 ou 415 que la page
- * sait expliquer au lecteur.
+ * Pour tout `catch` qui peut recevoir autre chose qu'un échec attendu. `codesAttendus` : ceux de
+ * DEMANDE_MAL_CONSTRUITE que la page sait expliquer au lecteur.
  */
 export function signalerErreur(erreur: unknown, codesAttendus: number[] = []) {
   console.error(erreur)
