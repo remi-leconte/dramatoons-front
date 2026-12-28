@@ -98,6 +98,7 @@ import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
 import { tropDeTentativesDeConnexion } from '@/services/tentatives'
 import { erreurDeLongueur } from '@/services/motDePasse'
 import { messageDuChamp } from '@/services/validation'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const router = useRouter()
 const route = useRoute()
@@ -183,6 +184,7 @@ const handleLogin = async () => {
   try {
     await ouvrirSession(form.value.password)
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error) && error.response) {
       if (error.response.data?.type === COMPTE_DESACTIVE) {
         errorMessage.value = error.response.data.message
@@ -232,6 +234,7 @@ const changerMotDePasse = async () => {
       password: nouveauMotDePasse.value,
     } satisfies MotDePasseFuitePayload)
   } catch (error) {
+    signalerErreur(error)
     loading.value = false
     erreurNouveauMotDePasse.value = messageDuChamp(error, 'password')
     if (erreurNouveauMotDePasse.value) return
@@ -253,7 +256,8 @@ const changerMotDePasse = async () => {
 
   try {
     await ouvrirSession(nouveauMotDePasse.value)
-  } catch {
+  } catch (error) {
+    signalerErreur(error)
     // Le mot de passe est changé : il ne reste qu'à se connecter avec lui
     retourALaConnexion()
     infoMessage.value = 'Votre mot de passe a été modifié avec succès.'

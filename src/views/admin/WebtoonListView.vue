@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import api from '../../services/api'
 import type { Webtoon, HydraCollection, WebtoonSortKey, SortOrderOption } from '@/types'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const webtoons = ref<Webtoon[]>([])
 const loading = ref(false)
@@ -54,7 +55,7 @@ const fetchWebtoons = async (page = 1) => {
     totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
     currentPage.value = page
   } catch (error) {
-    console.error('Erreur lors de la récupération des webtoons :', error)
+    signalerErreur(error)
   } finally {
     loading.value = false
   }

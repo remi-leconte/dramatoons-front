@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { PROFIL_EMAIL_A_VALIDER } from '../composables/useEmailValide'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -99,7 +100,8 @@ router.beforeEach(async (to) => {
 
   try {
     await authStore.loadSession()
-  } catch {
+  } catch (error) {
+    signalerErreur(error)
     window.alert('Impossible de joindre le serveur. Veuillez réessayer.')
     // Sans savoir si l'utilisateur est connecté, une page réservée ne s'ouvre pas
     if (to.matched.some((record) => record.meta.requiresAuth)) return false
@@ -129,5 +131,7 @@ router.beforeEach(async (to) => {
     }
   }
 })
+
+router.onError((error) => signalerErreur(error))
 
 export default router

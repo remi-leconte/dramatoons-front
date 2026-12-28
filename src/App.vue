@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import type { Webtoon } from '@/types'
 import HeaderSearch from './components/HeaderSearch.vue'
 import WebtoonModal from './components/dashboard/WebtoonModal.vue'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const authStore = useAuthStore()
 const appVersion = __APP_VERSION__
@@ -29,6 +30,7 @@ const handleLogout = async () => {
     await authStore.logout()
     router.push('/')
   } catch (error) {
+    signalerErreur(error)
     window.alert(
       isAxiosError(error) && error.response
         ? 'Une erreur est survenue : vous êtes toujours connecté.'

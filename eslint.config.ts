@@ -26,6 +26,20 @@ export default defineConfigWithVueTs(
     files: ['src/**/__tests__/*'],
   },
 
+  {
+    files: ['src/**/*.{vue,ts}'],
+    ignores: ['src/**/__tests__/*'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CatchClause:not(:has(CallExpression[callee.name='signalerErreur']))",
+          message: 'Une erreur attrapée passe par signalerErreur() (src/services/suiviErreurs.ts).',
+        },
+      ],
+    },
+  },
+
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),
 
   skipFormatting,

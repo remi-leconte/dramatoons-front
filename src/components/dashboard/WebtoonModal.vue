@@ -17,6 +17,7 @@ import {
 import { createDefaultWebtoon } from '@/types/webtoon'
 import WebtoonCoverUploader from './../modal/WebtoonCoverUploader.vue'
 import WebtoonUserProgressForm from './../modal/WebtoonUserProgressForm.vue'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const props = defineProps({
   webtoon: {
@@ -165,7 +166,7 @@ const addSecondaryTitle = async () => {
       isAddingSecondaryTitle.value = false
       emit('saved', localWebtoon.value)
     } catch (err) {
-      console.error(err)
+      signalerErreur(err)
       errorMessage.value = "Erreur lors de l'ajout du titre secondaire."
     } finally {
       isSaving.value = false
@@ -198,7 +199,7 @@ const saveSecondaryTitle = async (st: WebtoonTitle) => {
     editingSecondaryId.value = null
     emit('saved', localWebtoon.value)
   } catch (err) {
-    console.error(err)
+    signalerErreur(err)
     errorMessage.value = 'Erreur lors de la modification du titre.'
   } finally {
     isSaving.value = false
@@ -222,7 +223,7 @@ const removeSecondaryTitle = async (index: number, st: WebtoonTitle) => {
       localWebtoon.value.secondaryTitles.splice(index, 1)
       emit('saved', localWebtoon.value)
     } catch (err) {
-      console.error(err)
+      signalerErreur(err)
       errorMessage.value = 'Erreur lors de la suppression du titre.'
     } finally {
       isSaving.value = false
@@ -337,8 +338,8 @@ const performAutoSave = async () => {
       emit('created', createdWebtoon)
     }
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error)) {
-      console.error(error)
       errorMessage.value = error.response
         ? 'Une erreur est survenue lors de la sauvegarde.'
         : 'Impossible de joindre le serveur.'
@@ -407,7 +408,7 @@ const handleCoverSelected = async (file: File) => {
       localWebtoon.value.updated = new Date().toISOString()
       emit('saved', localWebtoon.value)
     } catch (e) {
-      console.error(e)
+      signalerErreur(e)
       errorMessage.value = "Erreur lors de l'envoi de l'image."
     } finally {
       isSaving.value = false
@@ -428,8 +429,8 @@ const deleteWebtoon = async () => {
     emit('deleted', localWebtoon.value?.id)
     emit('close')
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error)) {
-      console.error(error)
       errorMessage.value = error.response
         ? 'Une erreur est survenue.'
         : 'Impossible de joindre le serveur.'

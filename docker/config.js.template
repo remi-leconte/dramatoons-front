@@ -1,3 +1,5 @@
 window.APP_CONFIG = {
   apiUrl: '${API_URL}',
+  erreursDsn: '${SENTRY_DSN}',
+  environnement: '${DEPLOY_ENV}',
 }

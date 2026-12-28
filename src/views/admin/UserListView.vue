@@ -4,6 +4,7 @@ import { isAxiosError } from 'axios'
 import api from '../../services/api'
 import { tropDeDemandes } from '@/services/tentatives'
 import type { User, HydraCollection, UserSortKey, SortOrderOption } from '@/types'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const users = ref<User[]>([])
 const loading = ref(false)
@@ -78,7 +79,7 @@ const fetchUsers = async (page = 1) => {
     totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
     currentPage.value = page
   } catch (error) {
-    console.error('Erreur lors de la récupération des utilisateurs :', error)
+    signalerErreur(error)
   } finally {
     loading.value = false
   }
@@ -134,10 +135,10 @@ const handleConfirmAction = async () => {
       selectedUser.value.publish = updatedStatus
     }
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error) && error.response?.status === 429) {
       alert(tropDeDemandes(error.response))
     } else {
-      console.error("Erreur lors de l'action :", error)
       alert('Une erreur est survenue lors du traitement.')
     }
   } finally {

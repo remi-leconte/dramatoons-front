@@ -7,6 +7,7 @@ import api from '../../services/api'
 import { coverUrl } from '../../services/cover'
 import { useAuthStore } from '@/stores/auth'
 import WebtoonCoverUploader from '../../components/modal/WebtoonCoverUploader.vue'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
 const router = useRouter()
@@ -57,8 +58,8 @@ const fetchData = async () => {
     if (id !== webtoonId.value) return
     readerProgressions.value = progressRes.data.member
   } catch (error) {
+    signalerErreur(error)
     if (id !== webtoonId.value) return
-    console.error('Erreur lors de la récupération du détail :', error)
     loadError.value = true
   } finally {
     if (id === webtoonId.value) loading.value = false
@@ -93,7 +94,7 @@ const handleUpdate = async () => {
     await fetchData()
     selectedFile.value = null
   } catch (error) {
-    console.error('Erreur de mise à jour :', error)
+    signalerErreur(error)
   } finally {
     saving.value = false
   }
@@ -105,7 +106,7 @@ const handleDelete = async () => {
     await api.delete(`/webtoons/${webtoonId.value}`)
     router.push('/admin/webtoons')
   } catch (error) {
-    console.error('Erreur de suppression :', error)
+    signalerErreur(error)
   }
 }
 

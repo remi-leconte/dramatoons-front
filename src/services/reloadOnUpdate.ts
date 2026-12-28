@@ -25,6 +25,7 @@ export function createPreloadErrorHandler(navigate: () => void): (event: Event) 
       const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0)
       if (Date.now() - last < MIN_RELOAD_INTERVAL_MS) return
       sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+      // eslint-disable-next-line no-restricted-syntax -- stockage indisponible, propre à ce navigateur
     } catch {
       // Sans sessionStorage, impossible de détecter une boucle : on laisse l'erreur s'afficher
       return

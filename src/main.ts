@@ -13,19 +13,32 @@ import {
   createPreloadErrorHandler,
   trackRequestedPath,
 } from './services/reloadOnUpdate'
+import {
+  demarrerSuiviErreurs,
+  ignorerErreursAvantRechargement,
+  ignorerFichierIntrouvable,
+  suivreCompte,
+} from './services/suiviErreurs'
+import { useAuthStore } from './stores/auth'
 
 const app = createApp(App)
+demarrerSuiviErreurs(app)
 
 app.use(createPinia())
+suivreCompte(() => useAuthStore().user)
 app.use(router)
 
 const requestedPath = trackRequestedPath(
   router,
   window.location.pathname + window.location.search + window.location.hash,
 )
+window.addEventListener('vite:preloadError', (event) => ignorerFichierIntrouvable(event.payload))
 window.addEventListener(
   'vite:preloadError',
-  createPreloadErrorHandler(() => chargerPage(requestedPath())),
+  createPreloadErrorHandler(() => {
+    ignorerErreursAvantRechargement()
+    chargerPage(requestedPath())
+  }),
 )
 
 app.mount('#app')
