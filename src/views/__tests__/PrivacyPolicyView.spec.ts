@@ -53,9 +53,12 @@ describe('PrivacyPolicyView (politique de confidentialité)', () => {
       'votre adresse e-mail, votre adresse IP, votre mot de passe et ce que vous saisissez',
     )
     expect(texte).toContain('peut cependant contenir une donnée qui vous concerne')
-    expect(texte).toContain('passer par le service qui envoie les e-mails du site')
-    expect(texte).toContain("nom d'utilisateur compris, est gardé 90 jours au plus")
-    expect(texte).toContain('90 jours au plus après la dernière fois')
+    expect(texte).toContain(
+      "L'e-mail qui prévient l'administrateur ne contient ni ce message, ni votre nom d'utilisateur, ni le numéro de votre compte",
+    )
+    expect(texte).toContain(
+      "message technique et nom d'utilisateur compris, est gardé 90 jours au plus",
+    )
     expect(texte).toContain('Le numéro du compte, sans nom, peut être gardé plus longtemps')
   })
 })

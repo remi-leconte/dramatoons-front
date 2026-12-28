@@ -42,14 +42,22 @@ function preparer(evenement: ErrorEvent, erreur: unknown): ErrorEvent | null {
     url: sansParametres(evenement.request?.url ?? window.location.href),
     ...(navigateur && { headers: { 'User-Agent': navigateur } }),
   }
+  const messages: string[] = []
   for (const exception of evenement.exception?.values ?? []) {
-    exception.value = sansParametres(exception.value ?? '')
+    messages.push(`${exception.type} : ${sansParametres(exception.value ?? '')}`)
+    // GlitchTip en ferait le titre du mail d'alerte, alors qu'il peut contenir une donnée du lecteur
+    exception.value = ''
     for (const appel of exception.stacktrace?.frames ?? []) {
       appel.filename = sansParametres(appel.filename ?? '')
     }
   }
-  // Ce que contient un objet lancé à la place d'une erreur
+  const message = messages.join('\n')
+  evenement.contexts = { ...evenement.contexts, erreur: { message } }
+  // Sans son message, deux erreurs différentes du même type au même endroit feraient un seul problème
+  evenement.fingerprint = ['{{ default }}', message]
+  // Ce que contient un objet, ou un texte, lancé à la place d'une erreur
   delete evenement.extra
+  delete evenement.message
   if (isAxiosError(erreur)) {
     const demande = {
       code: erreur.response?.status,

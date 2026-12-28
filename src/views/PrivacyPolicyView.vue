@@ -89,13 +89,13 @@
         <li>
           <strong>Ce que le site n'y joint pas :</strong> votre adresse e-mail, votre adresse IP,
           votre mot de passe et ce que vous saisissez. Le message technique d'une erreur peut
-          cependant contenir une donnée qui vous concerne. Comme l'administrateur est prévenu par
-          e-mail, ce message peut aussi passer par le service qui envoie les e-mails du site.
+          cependant contenir une donnée qui vous concerne. L'e-mail qui prévient l'administrateur ne
+          contient ni ce message, ni votre nom d'utilisateur, ni le numéro de votre compte.
         </li>
         <li>
-          <strong>Durée :</strong> le détail d'une erreur, nom d'utilisateur compris, est gardé 90
-          jours au plus ; son message technique, 90 jours au plus après la dernière fois où elle
-          s'est produite. Le numéro du compte, sans nom, peut être gardé plus longtemps.
+          <strong>Durée :</strong> le détail d'une erreur, message technique et nom d'utilisateur
+          compris, est gardé 90 jours au plus. Le numéro du compte, sans nom, peut être gardé plus
+          longtemps.
         </li>
       </ul>
 

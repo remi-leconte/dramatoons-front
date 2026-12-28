@@ -20,6 +20,7 @@ interface Evenement {
   contexts?: Record<string, Record<string, unknown>>
   extra?: unknown
   fingerprint?: string[]
+  message?: string
   breadcrumbs?: unknown
   exception?: { values: { type: string; value: string }[] }
 }
@@ -90,7 +91,7 @@ afterEach(async () => {
 })
 
 describe('suivi des erreurs (envoi)', () => {
-  it("envoie une erreur attrapée par une page, avec la version et l'environnement, et l'écrit dans la console", async () => {
+  it("envoie une erreur attrapée par une page, avec la version et l'environnement, son message hors du titre du mail, et l'écrit dans la console", async () => {
     await demarrer()
     const erreur = new TypeError('data.member is undefined')
 
@@ -101,7 +102,8 @@ describe('suivi des erreurs (envoi)', () => {
     expect(evenement).toMatchObject({
       environment: 'recette',
       release: __APP_VERSION__,
-      exception: { values: [{ type: 'TypeError', value: 'data.member is undefined' }] },
+      exception: { values: [{ type: 'TypeError', value: '' }] },
+      contexts: { erreur: { message: 'TypeError : data.member is undefined' } },
     })
     expect(console.error).toHaveBeenCalledExactlyOnceWith(erreur)
   })
@@ -124,11 +126,13 @@ describe('suivi des erreurs (envoi)', () => {
       Object.assign(new Event('unhandledrejection'), { reason: new Error('promesse') }),
     )
 
-    expect((await envoyes()).map((e) => e.exception?.values[0]?.value)).toEqual([
-      'dans un composant',
-      'hors composant',
-      'promesse',
+    const evenements = await envoyes()
+    expect(evenements.map((e) => e.contexts?.erreur?.message)).toEqual([
+      'Error : dans un composant',
+      'Error : hors composant',
+      'Error : promesse',
     ])
+    expect(new Set(evenements.map((e) => String(e.fingerprint))).size).toBe(3)
   })
 
   it.each([
@@ -225,7 +229,7 @@ describe('suivi des erreurs (échecs attendus)', () => {
     suivi.signalerErreur(fichier)
     suivi.signalerErreur(new Error('panne'))
 
-    expect((await envoyes()).map((e) => e.exception?.values[0]?.value)).toEqual(['panne'])
+    expect((await envoyes()).map((e) => e.contexts?.erreur?.message)).toEqual(['Error : panne'])
   })
 
   it("n'envoie plus rien une fois lancé le rechargement après une mise en production", async () => {
@@ -249,9 +253,21 @@ describe('suivi des erreurs (données jointes)', () => {
     await envoyes()
 
     expect(envois[0]?.contenu.request?.url).toBe(`${window.location.origin}/reset-password`)
-    expect(envois[0]?.contenu.exception?.values[0]?.value).toBe(
-      'Échec sur https://site.test/verify et /a',
+    expect(envois[0]?.contenu.contexts?.erreur?.message).toBe(
+      'Error : Échec sur https://site.test/verify et /a',
     )
+    expect(String(envois[0]?.brut)).not.toContain('secret')
+  })
+
+  it("n'envoie qu'une fois, hors du titre du mail et sans paramètre, un texte lancé à la place d'une erreur", async () => {
+    await demarrer()
+
+    suivi.signalerErreur('Échec sur /verify?token=secret')
+
+    const [evenement] = await envoyes()
+    expect(evenement?.message).toBeUndefined()
+    expect(evenement?.exception?.values[0]?.value).toBe('')
+    expect(evenement?.contexts?.erreur?.message).toContain('Échec sur /verify')
     expect(String(envois[0]?.brut)).not.toContain('secret')
   })
 
