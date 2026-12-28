@@ -51,14 +51,19 @@ function preparer(evenement: ErrorEvent, erreur: unknown): ErrorEvent | null {
   // Ce que contient un objet lancé à la place d'une erreur
   delete evenement.extra
   if (isAxiosError(erreur)) {
-    evenement.contexts = {
-      ...evenement.contexts,
-      demande: {
-        code: erreur.response?.status,
-        methode: erreur.config?.method,
-        adresse: sansParametres(erreur.config?.url ?? ''),
-      },
+    const demande = {
+      code: erreur.response?.status,
+      methode: erreur.config?.method,
+      adresse: sansParametres(erreur.config?.url ?? ''),
     }
+    evenement.contexts = { ...evenement.contexts, demande }
+    // Axios donne à toutes le même titre et le même endroit du code : GlitchTip en ferait un seul problème
+    evenement.fingerprint = [
+      'demande-refusee',
+      String(demande.code),
+      String(demande.methode),
+      demande.adresse.replace(/\d+/g, 'n'),
+    ]
   }
   return evenement
 }

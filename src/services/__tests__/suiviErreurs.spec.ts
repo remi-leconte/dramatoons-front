@@ -19,6 +19,7 @@ interface Evenement {
   user?: Record<string, unknown>
   contexts?: Record<string, Record<string, unknown>>
   extra?: unknown
+  fingerprint?: string[]
   breadcrumbs?: unknown
   exception?: { values: { type: string; value: string }[] }
 }
@@ -190,6 +191,20 @@ describe('suivi des erreurs (échecs attendus)', () => {
       methode: 'get',
       adresse: '/webtoons',
     })
+  })
+
+  it('sépare les demandes refusées par adresse, sans tenir compte des numéros', async () => {
+    await demarrer()
+
+    // Pas dans une boucle : la bibliothèque n'envoie qu'une fois deux erreurs de suite venues de la même ligne
+    suivi.signalerErreur(refus(400, '/webtoons/12'))
+    suivi.signalerErreur(refus(400, '/webtoons/345?title=saisie'))
+    suivi.signalerErreur(refus(400, '/webtoon_users/12'))
+
+    const [premier, memeAdresse, autreAdresse] = (await envoyes()).map((e) => e.fingerprint)
+    expect(premier).toEqual(['demande-refusee', '400', 'get', '/webtoons/n'])
+    expect(memeAdresse).toEqual(premier)
+    expect(autreAdresse).toEqual(['demande-refusee', '400', 'get', '/webtoon_users/n'])
   })
 
   it("n'envoie pas un 400 que la page attend, mais envoie toujours les autres codes", async () => {
