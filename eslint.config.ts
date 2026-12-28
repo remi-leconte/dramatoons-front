@@ -28,12 +28,7 @@ export default defineConfigWithVueTs(
 
   {
     files: ['src/**/*.{vue,ts}'],
-    // Seule exception : un stockage du navigateur indisponible, propre à chaque navigateur
-    ignores: [
-      'src/**/__tests__/*',
-      'src/services/reloadOnUpdate.ts',
-      'src/composables/dashboard/useWebtoonSearch.ts',
-    ],
+    ignores: ['src/**/__tests__/*'],
     rules: {
       'no-restricted-syntax': [
         'error',
