@@ -37,4 +37,25 @@ describe('PrivacyPolicyView (politique de confidentialité)', () => {
     expect(texte).toContain('comprendre ses pannes')
     expect(texte).toContain('gardés 6 mois au plus')
   })
+
+  it('présente le suivi des erreurs : contenu, lieu, raison et durée', () => {
+    const texte = mount(PrivacyPolicyView, { global: { stubs: { RouterLink: true } } })
+      .text()
+      .replace(/\s+/g, ' ')
+
+    expect(texte).toContain('installé sur le serveur de Dramatoons')
+    expect(texte).toContain("uniquement à prévenir l'administrateur et à corriger le problème")
+    expect(texte).toContain(
+      "la date, le message technique de l'erreur, l'endroit du site où elle s'est produite, la version du site et, selon le cas, le type de navigateur",
+    )
+    expect(texte).toContain("le numéro de votre compte et votre nom d'utilisateur")
+    expect(texte).toContain(
+      'votre adresse e-mail, votre adresse IP, votre mot de passe et ce que vous saisissez',
+    )
+    expect(texte).toContain('peut cependant contenir une donnée qui vous concerne')
+    expect(texte).toContain('passer par le service qui envoie les e-mails du site')
+    expect(texte).toContain("nom d'utilisateur compris, est gardé 90 jours au plus")
+    expect(texte).toContain('90 jours au plus après la dernière fois')
+    expect(texte).toContain('Le numéro du compte, sans nom, peut être gardé plus longtemps')
+  })
 })

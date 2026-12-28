@@ -2,7 +2,7 @@
   <div class="privacy-container">
     <div class="privacy-card">
       <h1>Politique de confidentialité</h1>
-      <p class="last-updated">Dernière mise à jour : 27 décembre 2026</p>
+      <p class="last-updated">Dernière mise à jour : 28 décembre 2026</p>
 
       <p>
         <strong>Dramatoons</strong> (<a href="https://dramatoons.ovh" target="_blank" rel="noopener"
@@ -25,6 +25,10 @@
           <strong>Journaux du serveur :</strong> traces techniques des visites et des erreurs,
           décrites à la section 4.
         </li>
+        <li>
+          <strong>Erreurs du site :</strong> détails techniques d'une erreur imprévue, décrits à la
+          section 5.
+        </li>
       </ul>
 
       <h2>2. Utilisation des données</h2>
@@ -36,6 +40,7 @@
           l'extension navigateur.
         </li>
         <li>Protéger le site et comprendre ses pannes, grâce aux journaux du serveur.</li>
+        <li>Prévenir l'administrateur d'une erreur du site, pour qu'il la corrige.</li>
       </ul>
 
       <h2>3. Partage des données</h2>
@@ -68,7 +73,33 @@
         </li>
       </ul>
 
-      <h2>5. Extension navigateur Dramatoons Highlighter</h2>
+      <h2>5. Suivi des erreurs</h2>
+      <p>
+        Quand le site rencontre une erreur imprévue, sur le serveur ou dans votre navigateur, ou
+        quand il repère une possible copie de votre session de l'extension, les détails techniques
+        sont transmis à un outil de suivi des erreurs installé sur le serveur de Dramatoons. Ils
+        servent uniquement à prévenir l'administrateur et à corriger le problème.
+      </p>
+      <ul>
+        <li>
+          <strong>Ce qui est gardé :</strong> la date, le message technique de l'erreur, l'endroit
+          du site où elle s'est produite, la version du site et, selon le cas, le type de navigateur
+          ; si vous étiez connecté, le numéro de votre compte et votre nom d'utilisateur.
+        </li>
+        <li>
+          <strong>Ce que le site n'y joint pas :</strong> votre adresse e-mail, votre adresse IP,
+          votre mot de passe et ce que vous saisissez. Le message technique d'une erreur peut
+          cependant contenir une donnée qui vous concerne. Comme l'administrateur est prévenu par
+          e-mail, ce message peut aussi passer par le service qui envoie les e-mails du site.
+        </li>
+        <li>
+          <strong>Durée :</strong> le détail d'une erreur, nom d'utilisateur compris, est gardé 90
+          jours au plus ; son message technique, 90 jours au plus après la dernière fois où elle
+          s'est produite. Le numéro du compte, sans nom, peut être gardé plus longtemps.
+        </li>
+      </ul>
+
+      <h2>6. Extension navigateur Dramatoons Highlighter</h2>
       <p>
         L'extension fonctionne sur Firefox, Chrome et les autres navigateurs basés sur Chromium.
         Elle ne communique qu'avec l'API de Dramatoons (<code>api.dramatoons.ovh</code>).
@@ -92,7 +123,7 @@
         </li>
       </ul>
 
-      <h2>6. Vos droits et contact</h2>
+      <h2>7. Vos droits et contact</h2>
       <p>
         Conformément à la réglementation sur la protection des données (RGPD), vous disposez d'un
         droit d'accès, de modification et de suppression de vos données. Pour toute demande, vous
