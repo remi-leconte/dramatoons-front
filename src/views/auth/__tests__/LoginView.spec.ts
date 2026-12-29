@@ -347,6 +347,21 @@ describe('LoginView (mot de passe fuité)', () => {
     expect(vue.find('#nouveauMotDePasse').exists()).toBe(true)
   })
 
+  it('signale trop de changements du compte (429 « trop-de-modifications ») et reste sur l’écran', async () => {
+    const vue = await arriverSurLeChangement()
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refus(429, { type: 'trop-de-modifications' }, new AxiosHeaders({ 'retry-after': '1800' })),
+    )
+
+    await choisir(vue, NOUVEAU)
+
+    expect(vue.get('.error-alert').text()).toBe(
+      'Trop de modifications de votre compte. Réessayez dans 30 minutes.',
+    )
+    expect(vue.find('#nouveauMotDePasse').exists()).toBe(true)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   it('revient au formulaire de connexion si les identifiants sont refusés', async () => {
     const vue = await arriverSurLeChangement()
     vi.mocked(api.post).mockRejectedValueOnce(refus(401, { detail: 'Identifiants incorrects.' }))

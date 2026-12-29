@@ -19,14 +19,23 @@ export function tropDeTentatives(reponse: AxiosResponse): string {
 }
 
 /**
- * Message d'un refus 429 de l'enregistrement du profil : l'API dit par son `type` si la limite atteinte est celle des
- * changements du compte ou celle des essais du mot de passe actuel.
+ * Message de la limite des changements du compte, si l'API dit par son `type` que c'est elle qui est atteinte, et non
+ * celle des essais du mot de passe actuel.
  */
+function tropDeModifications(reponse: AxiosResponse): string | null {
+  return (reponse.data as { type?: unknown } | undefined)?.type === 'trop-de-modifications'
+    ? `Trop de modifications de votre compte. Réessayez ${attente(reponse)}.`
+    : null
+}
+
+/** Message d'un refus 429 de l'enregistrement du profil. */
 export function profilRefuse(reponse: AxiosResponse): string {
-  if ((reponse.data as { type?: unknown } | undefined)?.type === 'trop-de-modifications') {
-    return `Trop de modifications de votre compte. Réessayez ${attente(reponse)}.`
-  }
-  return tropDeTentatives(reponse)
+  return tropDeModifications(reponse) ?? tropDeTentatives(reponse)
+}
+
+/** Message d'un refus 429 du nouveau mot de passe imposé à la connexion. */
+export function changementImposeRefuse(reponse: AxiosResponse): string {
+  return tropDeModifications(reponse) ?? tropDeTentativesDeConnexion(reponse)
 }
 
 /** Message d'un refus 429 d'une limite de tout le site (mot de passe oublié, lien redemandé). */
