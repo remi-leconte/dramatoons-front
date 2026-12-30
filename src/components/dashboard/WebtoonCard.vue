@@ -3,6 +3,7 @@
 import { ref, computed, watch } from 'vue'
 import { useAuthStore } from '../../stores/auth.ts'
 import { coverUrl } from '../../services/cover'
+import ChampChapitre from '../ChampChapitre.vue'
 import StatusSelect from '../card/StatusSelect.vue'
 
 const props = defineProps({
@@ -94,11 +95,9 @@ const startEditingBookmark = () => {
 
 const saveBookmarkInput = () => {
   isEditingBookmark.value = false
-  if (bookmarkInput.value !== null && !isNaN(bookmarkInput.value)) {
-    const nextValue = Math.max(0, Number(bookmarkInput.value))
-    tempBookmark.value = nextValue
-    debouncedEmitBookmark(nextValue)
-  }
+  const nextValue = bookmarkInput.value ?? 0
+  tempBookmark.value = nextValue
+  debouncedEmitBookmark(nextValue)
 }
 </script>
 
@@ -125,10 +124,8 @@ const saveBookmarkInput = () => {
       <div class="overlay">
         <div v-if="showControls" class="quick-actions-container" @click.stop>
           <div v-if="isEditingBookmark" class="bookmark-edit-wrapper">
-            <input
-              type="number"
-              v-model.number="bookmarkInput"
-              min="0"
+            <ChampChapitre
+              v-model="bookmarkInput"
               class="quick-bookmark-input"
               @keyup.enter="saveBookmarkInput"
               @blur="saveBookmarkInput"
@@ -320,15 +317,6 @@ const saveBookmarkInput = () => {
   padding: 0 4px;
   text-align: center;
   outline: none;
-}
-
-.quick-bookmark-input::-webkit-outer-spin-button,
-.quick-bookmark-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.quick-bookmark-input {
-  -moz-appearance: textfield;
 }
 
 .info {

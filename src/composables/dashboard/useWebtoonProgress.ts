@@ -30,7 +30,6 @@ export async function saveProgress(
     return
   }
 
-  // Un champ numérique vidé dans le formulaire vaut '' (v-model.number), que l'API refuse
   const payload = {
     state: progress.state || null,
     rate: typeof progress.rate === 'number' ? progress.rate : null,

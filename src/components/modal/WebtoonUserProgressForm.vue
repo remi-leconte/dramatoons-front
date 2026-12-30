@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import ChampChapitre from '../ChampChapitre.vue'
 import type { ProgressState } from '@/types'
 
 const rawProgress = defineModel('progress', {
@@ -114,14 +115,12 @@ const resetRate = () => {
         </button>
 
         <div class="input-unit-wrapper">
-          <input
+          <ChampChapitre
             id="progress-bookmark"
-            type="number"
-            v-model.number="progress.bookmark"
-            min="0"
+            v-model="progress.bookmark"
             placeholder="0"
             class="app-input-field input-chapter"
-            @input="handleBookmarkInput"
+            @update:model-value="handleBookmarkInput"
           />
           <span class="unit-label">Chap.</span>
         </div>

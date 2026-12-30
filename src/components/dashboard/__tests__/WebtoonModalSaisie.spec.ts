@@ -630,3 +630,47 @@ describe('WebtoonModal (arrêt du suivi d’un webtoon dépublié)', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 })
+
+describe('WebtoonModal (saisie du chapitre lu)', () => {
+  it('un caractère refusé ne demande aucun enregistrement', async () => {
+    const vue = afficher(webtoon())
+
+    await chapitre(vue).setValue('5,')
+    await pause()
+
+    expect(chapitre(vue).element.value).toBe('5')
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['12', 12],
+    ['', null],
+  ])('« %s » est enregistré comme %s', async (saisie, bookmark) => {
+    vi.mocked(api.get).mockResolvedValue({ data: webtoon() })
+    const vue = afficher(webtoon())
+
+    await chapitre(vue).setValue(saisie)
+    await pause()
+
+    expect(chapitre(vue).element.value).toBe(saisie)
+    expect(appels('patch', '/webtoon_users/3').map(([, corps]) => corps)).toEqual([
+      { state: 'reading', rate: 8, bookmark },
+    ])
+  })
+
+  it.each([
+    ['+1 chapitre', 6],
+    ['-1 chapitre', 4],
+  ])('le bouton « %s » change le champ et enregistre une seule fois', async (bouton, bookmark) => {
+    vi.mocked(api.get).mockResolvedValue({ data: webtoon() })
+    const vue = afficher(webtoon())
+
+    await vue.get(`button[title="${bouton}"]`).trigger('click')
+    await pause()
+
+    expect(chapitre(vue).element.value).toBe(String(bookmark))
+    expect(appels('patch', '/webtoon_users/3').map(([, corps]) => corps)).toEqual([
+      { state: 'reading', rate: 8, bookmark },
+    ])
+  })
+})
