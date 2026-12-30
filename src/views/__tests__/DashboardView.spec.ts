@@ -282,6 +282,15 @@ describe('DashboardView (choix changé pendant un chargement)', () => {
     expect(demandes).toHaveLength(3)
   })
 
+  it('quitter la page annule la demande en cours', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+
+    vue.unmount()
+
+    expect(demandes[0]!.signal?.aborted).toBe(true)
+  })
+
   it('ne fait qu’une demande à l’ouverture, avec le titre de l’adresse', async () => {
     adresse.query = { title: 'solo' }
     const demandes = demander()

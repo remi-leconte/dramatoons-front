@@ -7,6 +7,7 @@ import { ref, computed, watch, nextTick, type PropType } from 'vue'
 import { NavigationFailureType, isNavigationFailure, useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { useAuthStore } from '../../stores/auth.ts'
+import { useWebtoonsStore } from '@/stores/webtoons'
 import { useEmailValide } from '@/composables/useEmailValide'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
 import {
@@ -35,8 +36,11 @@ const props = defineProps({
     default: null,
   },
 })
-const emit = defineEmits(['close', 'saved', 'created', 'deleted'])
+// `saved` : seulement en démo. Hors démo, la fenêtre écrit elle-même dans le store ce que l'API a accepté : fermée avant
+// la réponse, ses événements ne seraient plus transmis
+const emit = defineEmits(['close', 'saved', 'created'])
 const authStore = useAuthStore()
+const echange = useWebtoonsStore().commencerEchange()
 const router = useRouter()
 
 const localWebtoon = ref<Webtoon | null>(null)
@@ -86,7 +90,6 @@ const emailAValider = computed(() => isEditMode.value && canEdit.value && !authS
 const redirigerSiEmailAValider = (): boolean => {
   if (!emailAValider.value) return false
   exigerEmailValide()
-  // Ouverte depuis la recherche du bandeau, la fenêtre est hors de la page quittée : elle resterait affichée
   emit('close')
   return true
 }
@@ -113,13 +116,15 @@ const takeComputedFields = (target: Webtoon, source: Webtoon) => {
 watch(
   () => props.webtoon,
   (newWebtoon) => {
-    // Retour d'un enregistrement de cette fenêtre : le lecteur a pu continuer sa saisie entre-temps
+    // Exemplaire du store remplacé (enregistrement de cette fenêtre, réponse d'une liste) : la saisie en cours est gardée
     if (newWebtoon?.id && newWebtoon.id === localWebtoon.value?.id) {
       takeComputedFields(localWebtoon.value, newWebtoon)
       return
     }
 
     if (newWebtoon) {
+      // Limite acceptée : un changement pas encore écrit dans le store (autre fenêtre avant la réponse de l'API, chapitre
+      // de la vignette avant son envoi) manque à cette copie, qui renverra l'ancienne valeur au prochain enregistrement
       const cloned = copyOf(newWebtoon)
       if (!cloned.userProgress) {
         cloned.userProgress = createDefaultProgress()
@@ -178,6 +183,13 @@ const warnIfTitleMissing = () => {
   if (isTitleMissing()) errorMessage.value = 'Le titre est obligatoire.'
 }
 
+const transmettreTitresSecondaires = () => {
+  const { id, secondaryTitles } = localWebtoon.value ?? {}
+  if (id !== undefined && secondaryTitles) {
+    echange.modifier(id, { secondaryTitles: copyOf(secondaryTitles) })
+  }
+}
+
 // Ajouter un titre secondaire
 const addSecondaryTitle = async () => {
   const titleVal = newSecondaryTitle.value.trim()
@@ -210,7 +222,7 @@ const addSecondaryTitle = async () => {
       newSecondaryTitle.value = ''
       isAddingSecondaryTitle.value = false
     }
-    emit('saved', copyOf(localWebtoon.value))
+    transmettreTitresSecondaires()
   } catch (err) {
     signalerErreur(err)
     errorMessage.value = "Erreur lors de l'ajout du titre secondaire."
@@ -242,7 +254,7 @@ const saveSecondaryTitle = async (st: WebtoonTitle) => {
     if (editingSecondaryId.value === st.id && editingSecondaryText.value === sentText) {
       editingSecondaryId.value = null
     }
-    emit('saved', copyOf(localWebtoon.value))
+    transmettreTitresSecondaires()
   } catch (err) {
     signalerErreur(err)
     errorMessage.value = 'Erreur lors de la modification du titre.'
@@ -269,7 +281,7 @@ const removeSecondaryTitle = async (st: WebtoonTitle) => {
       localWebtoon.value.secondaryTitles = localWebtoon.value.secondaryTitles.filter(
         (title) => title.id !== st.id,
       )
-      emit('saved', copyOf(localWebtoon.value))
+      transmettreTitresSecondaires()
     } catch (err) {
       signalerErreur(err)
       errorMessage.value = 'Erreur lors de la suppression du titre.'
@@ -373,6 +385,7 @@ const performAutoSave = async (): Promise<boolean> => {
     const sentProgress = { ...progress }
     await saveProgress(webtoon.id, progress)
     savedProgress = { ...sentProgress, id: progress.id }
+    if (webtoon.id !== undefined) echange.accepterSuivi(webtoon.id, savedProgress)
 
     // Sans email validé, l'API refuserait : titre et statut n'ont pas pu changer
     if (canEdit.value && !emailAValider.value) {
@@ -386,14 +399,14 @@ const performAutoSave = async (): Promise<boolean> => {
       await api.patch(`/webtoons/${webtoon.id}`, webtoonPayload)
     }
 
-    if (!progress.id && losesAccessWithoutProgress(webtoon)) {
-      emit('deleted', webtoon.id)
+    if (webtoon.id !== undefined && !progress.id && losesAccessWithoutProgress(webtoon)) {
+      echange.retirer(webtoon.id)
       emit('close')
       return false
     }
 
     const refreshedResponse = await api.get<Webtoon>(`/webtoons/${webtoon.id}`)
-    emit('saved', { ...refreshedResponse.data, userProgress: { ...savedProgress } })
+    echange.remplacer(refreshedResponse.data)
     return true
   } catch (error) {
     signalerErreur(error)
@@ -467,7 +480,7 @@ const openAdministration = async () => {
   // Navigation refusée (session impossible à charger) : le modérateur reste sur sa page, la fenêtre aussi.
   // Déjà sur cette fiche (fenêtre rouverte par la recherche du bandeau) : elle est affichée, la fenêtre se ferme
   if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
-  // Ouverte depuis la recherche du bandeau, la fenêtre est hors de la page quittée : elle resterait affichée
+  // Sur cette même fiche, la page ne change pas : rien d'autre ne fermerait la fenêtre
   emit('close')
 }
 
@@ -485,7 +498,8 @@ const handleCoverSelected = async (file: File) => {
       })
       localWebtoon.value.image = coverResponse.data.image || localWebtoon.value.image
       localWebtoon.value.updated = new Date().toISOString()
-      emit('saved', copyOf(localWebtoon.value))
+      const { id, image, updated } = localWebtoon.value
+      if (id !== undefined) echange.modifier(id, { image, updated })
     } catch (e) {
       signalerErreur(e)
       errorMessage.value = "Erreur lors de l'envoi de l'image."
@@ -504,8 +518,9 @@ const deleteWebtoon = async () => {
   loading.value = true
 
   try {
-    await api.delete(`/webtoons/${localWebtoon.value?.id}`)
-    emit('deleted', localWebtoon.value?.id)
+    const id = localWebtoon.value?.id
+    await api.delete(`/webtoons/${id}`)
+    if (id !== undefined) echange.retirer(id)
     emit('close')
   } catch (error) {
     signalerErreur(error)

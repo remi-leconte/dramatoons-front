@@ -1,5 +1,6 @@
 import api from '../../services/api'
 import { useAuthStore } from '../../stores/auth'
+import { useWebtoonsStore, type FileDEnregistrement } from '@/stores/webtoons'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
 import type { Webtoon, Progress, ProgressState } from '@/types'
 import { signalerErreur } from '@/services/suiviErreurs'
@@ -48,22 +49,19 @@ export async function saveProgress(
   }
 }
 
-// Un enregistrement à la fois par webtoon : sinon un double clic sur un webtoon pas encore suivi envoie deux créations,
-// et l'API refuse la seconde. `enregistre` est le dernier état accepté par l'API, auquel revient la vignette après un
-// échec. Limite acceptée : la fenêtre d'un webtoon enregistre sans attendre cette file ; l'enregistrer avant la réponse
-// d'une création lancée depuis la vignette est refusé
-interface FileDEnregistrement {
-  enCours: Promise<void>
-  enregistre: Progress
-}
-const files = new Map<number, FileDEnregistrement>()
-
 const memeSuivi = (a: Progress, b: Progress) =>
   a.id === b.id && a.state === b.state && a.rate === b.rate && a.bookmark === b.bookmark
 
+// Un enregistrement à la fois par webtoon : sinon un double clic sur un webtoon pas encore suivi envoie deux créations,
+// et l'API refuse la seconde. À la fin de la file, la vignette prend le dernier état accepté par l'API. Limite acceptée :
+// la fenêtre d'un webtoon enregistre sans attendre cette file ; l'enregistrer avant la réponse d'une création lancée
+// depuis la vignette est refusé
 export function useWebtoonProgress() {
-  // Renvoie vrai si le webtoon doit disparaître de la bibliothèque (dépublié, plus suivi)
-  const changeProgress = async (webtoon: Webtoon, change: Partial<Progress>): Promise<boolean> => {
+  const webtoons = useWebtoonsStore()
+  const { files } = webtoons
+
+  const changeProgress = async (webtoon: Webtoon, change: Partial<Progress>): Promise<void> => {
+    const echange = webtoons.commencerEchange()
     webtoon.userProgress ||= createDefaultProgress()
     // Relu après l'affectation : dans une liste réactive, c'est le proxy de Vue qui met la vignette à jour
     const progress = webtoon.userProgress
@@ -72,7 +70,7 @@ export function useWebtoonProgress() {
 
     if (!confirmLeavingUnpublished(webtoon, progress)) {
       Object.assign(progress, previous)
-      return false
+      return
     }
 
     const enAttente = webtoon.id === undefined ? undefined : files.get(webtoon.id)
@@ -86,6 +84,7 @@ export function useWebtoonProgress() {
       const envoye = { ...progress }
       await saveProgress(webtoon.id, progress)
       file.enregistre = { ...envoye, id: progress.id }
+      if (webtoon.id !== undefined) echange.noterEnregistrement(webtoon.id)
     }
     const enregistrement = enAttente
       ? enAttente.enCours.catch(() => {}).then(enregistrer)
@@ -95,14 +94,16 @@ export function useWebtoonProgress() {
 
     try {
       await enregistrement
-      return !progress.id && losesAccessWithoutProgress(webtoon)
+      if (webtoon.id !== undefined && !progress.id && losesAccessWithoutProgress(webtoon))
+        echange.retirer(webtoon.id)
     } catch (error) {
       signalerErreur(error)
       Object.assign(progress, file.enregistre)
-      return false
     } finally {
-      if (webtoon.id !== undefined && files.get(webtoon.id)?.enCours === enregistrement)
+      if (webtoon.id !== undefined && files.get(webtoon.id)?.enCours === enregistrement) {
         files.delete(webtoon.id)
+        Object.assign(progress, file.enregistre)
+      }
     }
   }
 

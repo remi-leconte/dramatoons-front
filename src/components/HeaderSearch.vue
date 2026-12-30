@@ -3,16 +3,20 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { Webtoon, HydraCollection, ProgressState } from '@/types'
 import api from '../services/api'
+import { useWebtoonsStore } from '@/stores/webtoons'
 import { coverUrl } from '../services/cover'
 import { signalerErreur } from '@/services/suiviErreurs'
 
 const emit = defineEmits<{
-  (e: 'selectWebtoon', webtoon: Webtoon): void
+  (e: 'selectWebtoon', id: number): void
 }>()
+
+const webtoons = useWebtoonsStore()
 
 const searchInput = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
-const results = ref<Webtoon[]>([])
+const resultIds = ref<number[]>([])
+const results = computed(() => webtoons.lireListe(resultIds.value))
 const loading = ref(false)
 const isOpen = ref(false)
 const searchContainer = ref<HTMLElement | null>(null)
@@ -25,7 +29,7 @@ const handleInput = () => {
   demande.abort()
 
   if (!searchInput.value.trim()) {
-    results.value = []
+    resultIds.value = []
     isOpen.value = false
     loading.value = false
     return
@@ -37,6 +41,7 @@ const handleInput = () => {
   debounceTimeout = setTimeout(async () => {
     demande = new AbortController()
     const { signal } = demande
+    const echange = webtoons.commencerEchange()
     try {
       const { data } = await api.get<HydraCollection<Webtoon>>('/webtoons', {
         params: {
@@ -45,10 +50,10 @@ const handleInput = () => {
         },
         signal,
       })
-      results.value = data.member
+      resultIds.value = echange.recevoirListe(data.member)
     } catch (error) {
       signalerErreur(error)
-      if (!signal.aborted) results.value = []
+      if (!signal.aborted) resultIds.value = []
     } finally {
       if (!signal.aborted) loading.value = false
     }
@@ -59,13 +64,13 @@ const clearSearch = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
   demande.abort()
   searchInput.value = ''
-  results.value = []
+  resultIds.value = []
   isOpen.value = false
   loading.value = false
 }
 
 const selectItem = (webtoon: Webtoon) => {
-  emit('selectWebtoon', webtoon)
+  if (webtoon.id !== undefined) emit('selectWebtoon', webtoon.id)
   clearSearch()
 }
 
@@ -111,6 +116,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (debounceTimeout) clearTimeout(debounceTimeout)
+  demande.abort()
   document.removeEventListener('click', handleClickOutside)
   document.removeEventListener('keydown', handleGlobalKeydown)
 })

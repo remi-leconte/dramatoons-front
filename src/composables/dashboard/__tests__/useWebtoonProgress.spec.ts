@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useWebtoonsStore } from '@/stores/webtoons'
 import { createDefaultUser } from '@/types/user'
 import { createDefaultWebtoon, type Webtoon } from '@/types/webtoon'
 import {
@@ -138,8 +139,9 @@ describe('useWebtoonProgress', () => {
   it('un changement d’état est enregistré ; le webtoon reste dans la bibliothèque', async () => {
     const w = webtoon(true, AUTRE)
     w.userProgress = { id: 12, state: 'reading', rate: null, bookmark: 3 }
+    useWebtoonsStore().ajouter(w)
 
-    const retirer = await useWebtoonProgress().changeStatus(w, 'pause')
+    await useWebtoonProgress().changeStatus(w, 'pause')
 
     expect(api.patch).toHaveBeenCalledWith('/webtoon_users/12', {
       state: 'pause',
@@ -147,7 +149,7 @@ describe('useWebtoonProgress', () => {
       bookmark: 3,
     })
     expect(w.userProgress.state).toBe('pause')
-    expect(retirer).toBe(false)
+    expect(useWebtoonsStore().lire(5)).toBeDefined()
   })
 
   it('si l’API échoue, le suivi revient à son état précédent', async () => {
@@ -156,10 +158,9 @@ describe('useWebtoonProgress', () => {
     const w = webtoon(true, AUTRE)
     w.userProgress = { id: 12, state: 'reading', rate: null, bookmark: 3 }
 
-    const retirer = await useWebtoonProgress().changeBookmark(w, 9)
+    await useWebtoonProgress().changeBookmark(w, 9)
 
     expect(w.userProgress.bookmark).toBe(3)
-    expect(retirer).toBe(false)
   })
 
   it('si l’utilisateur refuse de quitter un webtoon dépublié, rien n’est envoyé et le suivi est rétabli', async () => {
@@ -167,22 +168,22 @@ describe('useWebtoonProgress', () => {
     const w = webtoon(false, AUTRE)
     w.userProgress = { id: 12, state: 'reading', rate: null, bookmark: null }
 
-    const retirer = await useWebtoonProgress().changeStatus(w, '')
+    await useWebtoonProgress().changeStatus(w, '')
 
     expect(api.delete).not.toHaveBeenCalled()
     expect(w.userProgress.state).toBe('reading')
-    expect(retirer).toBe(false)
   })
 
   it('un webtoon dépublié d’un autre, quitté après confirmation, est supprimé du suivi et retiré de la bibliothèque', async () => {
     vi.stubGlobal('confirm', vi.fn<typeof window.confirm>().mockReturnValue(true))
     const w = webtoon(false, AUTRE)
     w.userProgress = { id: 12, state: 'reading', rate: null, bookmark: null }
+    useWebtoonsStore().ajouter(w)
 
-    const retirer = await useWebtoonProgress().changeStatus(w, '')
+    await useWebtoonProgress().changeStatus(w, '')
 
     expect(api.delete).toHaveBeenCalledWith('/webtoon_users/12', expect.anything())
-    expect(retirer).toBe(true)
+    expect(useWebtoonsStore().lire(5)).toBeUndefined()
   })
 
   it('deux choix rapprochés sur un webtoon pas encore suivi : une création, puis une modification avec l’id reçu, dans l’ordre', async () => {
@@ -232,7 +233,7 @@ describe('useWebtoonProgress', () => {
     const premier = changeStatus(w, 'reading')
     const second = changeBookmark(w, 4)
     creer({ data: { id: 42 } })
-    expect(await second).toBe(false)
+    await second
     await premier
 
     expect(w.userProgress).toMatchObject({ id: 42, state: 'reading' })
@@ -255,7 +256,7 @@ describe('useWebtoonProgress', () => {
     const w = webtoon(true, AUTRE)
     const { changeStatus } = useWebtoonProgress()
 
-    expect(await changeStatus(w, 'reading')).toBe(false)
+    await changeStatus(w, 'reading')
     expect(w.userProgress?.state).toBeFalsy()
     expect(w.userProgress?.id).toBeUndefined()
 
@@ -275,8 +276,8 @@ describe('useWebtoonProgress', () => {
     const second = changeBookmark(w, 4)
     refuser(new Error('réseau'))
 
-    expect(await premier).toBe(false)
-    expect(await second).toBe(false)
+    await premier
+    await second
     expect(api.post).toHaveBeenCalledOnce()
     expect(api.patch).not.toHaveBeenCalled()
     expect(w.userProgress).toMatchObject({ state: null, bookmark: null })
@@ -317,8 +318,8 @@ describe('useWebtoonProgress', () => {
     const second = changeBookmark(w, 9)
     refuser(new Error('réseau'))
 
-    expect(await premier).toBe(false)
-    expect(await second).toBe(false)
+    await premier
+    await second
     expect(api.patch).toHaveBeenCalledOnce()
     expect(w.userProgress).toMatchObject({ id: 12, state: 'reading', rate: null, bookmark: 3 })
   })
