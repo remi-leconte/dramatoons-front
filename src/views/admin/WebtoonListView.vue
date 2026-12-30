@@ -33,7 +33,12 @@ const formatDate = (dateString?: string | Date | null): string => {
   }).format(new Date(dateString))
 }
 
+let demande = new AbortController()
+
 const fetchWebtoons = async (page = 1) => {
+  demande.abort()
+  demande = new AbortController()
+  const { signal } = demande
   loading.value = true
   try {
     const params = new URLSearchParams()
@@ -49,7 +54,9 @@ const fetchWebtoons = async (page = 1) => {
     params.append('sortBy', sortKey.value)
     params.append('sortOrder', sortOrder.value)
 
-    const { data } = await api.get<HydraCollection<Webtoon>>(`/webtoons?${params.toString()}`)
+    const { data } = await api.get<HydraCollection<Webtoon>>(`/webtoons?${params.toString()}`, {
+      signal,
+    })
     webtoons.value = data.member
 
     totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
@@ -57,7 +64,7 @@ const fetchWebtoons = async (page = 1) => {
   } catch (error) {
     signalerErreur(error)
   } finally {
-    loading.value = false
+    if (!signal.aborted) loading.value = false
   }
 }
 
@@ -168,11 +175,14 @@ onMounted(() => fetchWebtoons())
     </table>
 
     <div class="pagination" v-if="totalPages > 1">
-      <button :disabled="currentPage <= 1" @click="fetchWebtoons(currentPage - 1)">
+      <button :disabled="loading || currentPage <= 1" @click="fetchWebtoons(currentPage - 1)">
         Précédent
       </button>
       <span>{{ currentPage }} / {{ totalPages }}</span>
-      <button :disabled="currentPage >= totalPages" @click="fetchWebtoons(currentPage + 1)">
+      <button
+        :disabled="loading || currentPage >= totalPages"
+        @click="fetchWebtoons(currentPage + 1)"
+      >
         Suivant
       </button>
     </div>

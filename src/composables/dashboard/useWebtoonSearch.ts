@@ -127,6 +127,5 @@ export function useWebtoonSearch() {
     toggleSort,
     toggleFilterVisibility,
     buildQueryUrl,
-    initPreferences,
   }
 }
