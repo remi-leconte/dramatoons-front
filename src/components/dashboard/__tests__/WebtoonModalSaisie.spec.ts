@@ -287,6 +287,25 @@ describe('WebtoonModal (saisie pendant un enregistrement)', () => {
     expect(vue.get<HTMLInputElement>('.chip-input').element.value).toBe('Na hon')
   })
 
+  it('un titre alternatif validé, corrigé puis validé de nouveau pendant la création part une fois, corrigé', async () => {
+    const creation = retenir()
+    repondreAuxCreations({ '/webtoons': creation.promesse })
+    const vue = afficher(null)
+
+    await champTitre(vue).setValue('Solo')
+    await pause()
+    await ajouterUnTitreAlternatif(vue, 'Na hnoja')
+    await vue.get('.chip-input').setValue('Na honja')
+    await vue.get('.chip-input').trigger('keyup.enter')
+    creation.repondre(cree())
+    await flushPromises()
+
+    expect(appels('post', '/webtoon_titles')).toEqual([
+      ['/webtoon_titles', { title: 'Na honja', webtoon: '/webtoons/1' }],
+    ])
+    expect(vue.find('.chip-input').exists()).toBe(false)
+  })
+
   it('un titre alternatif validé pendant la création et refusé reste dans son champ, avec le message', async () => {
     const creation = retenir()
     const titre = retenir()
@@ -403,6 +422,27 @@ describe('WebtoonModal (webtoon existant : envois directs et retour de la page)'
 
     expect(vue.find('.chip-input').exists()).toBe(false)
     expect(vue.text()).toContain('Na honja')
+  })
+
+  it('un second titre alternatif validé pendant l’envoi du premier part après lui', async () => {
+    const premier = retenir()
+    const vue = afficher(webtoon())
+    vi.mocked(api.post).mockReturnValueOnce(premier.promesse as never)
+
+    await ajouterUnTitreAlternatif(vue, 'Un')
+    await vue.get('.chip-input').trigger('keyup.enter')
+    await vue.get('.chip-input').setValue('Deux')
+    await vue.get('.chip-input').trigger('keyup.enter')
+    premier.repondre({ id: 40, title: 'Un' })
+    await flushPromises()
+
+    const envois = appels('post', '/webtoon_titles').map(
+      ([, corps]) => (corps as { title: string }).title,
+    )
+    expect(envois).toEqual(['Un', 'Deux'])
+    expect(vue.find('.chip-input').exists()).toBe(false)
+    expect(vue.text()).toContain('Un')
+    expect(vue.text()).toContain('Deux')
   })
 
   it('une couverture part aussitôt et efface l’erreur précédente', async () => {

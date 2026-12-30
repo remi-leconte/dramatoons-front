@@ -60,6 +60,7 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let currentSave: Promise<void> | null = null
 let changedDuringSave = false
 let isSendingSecondaryTitle = false
+let validatedSecondaryTitle = ''
 // Rendu quand le lecteur renonce à arrêter de suivre un webtoon auquel il n'aurait plus accès
 let savedProgress: Progress = createDefaultProgress()
 
@@ -173,7 +174,7 @@ const warnIfTitleMissing = () => {
 // Ajouter un titre secondaire
 const addSecondaryTitle = async () => {
   const titleVal = newSecondaryTitle.value.trim()
-  if (!titleVal || !localWebtoon.value || isSendingSecondaryTitle) return
+  if (!titleVal || !localWebtoon.value) return
 
   if (!Array.isArray(localWebtoon.value.secondaryTitles)) {
     localWebtoon.value.secondaryTitles = localWebtoon.value.secondaryTitles
@@ -189,26 +190,34 @@ const addSecondaryTitle = async () => {
     return
   }
 
+  // Validé de nouveau pendant l'attente ou l'envoi : l'appel en cours enverra ce dernier texte
+  validatedSecondaryTitle = titleVal
+  if (isSendingSecondaryTitle) return
+
   isSendingSecondaryTitle = true
   try {
-    if (!isEditMode.value) {
-      await currentSave
-      // Pendant l'attente, le lecteur a pu corriger ce titre ou y renoncer : il le validera de nouveau
-      if (!isEditMode.value || newSecondaryTitle.value.trim() !== titleVal) return
-    }
+    if (!isEditMode.value) await currentSave
+    if (!isEditMode.value) return
 
-    errorMessage.value = ''
-    isSaving.value = true
-    const response = await api.post<WebtoonTitle>('/webtoon_titles', {
-      title: titleVal,
-      webtoon: `/webtoons/${localWebtoon.value.id}`,
-    })
-    localWebtoon.value.secondaryTitles.push(response.data)
-    if (newSecondaryTitle.value.trim() === titleVal) {
-      newSecondaryTitle.value = ''
-      isAddingSecondaryTitle.value = false
-    }
-    emit('saved', copyOf(localWebtoon.value))
+    let sentTitle: string
+    do {
+      sentTitle = validatedSecondaryTitle
+      // Changé sans être validé de nouveau, ou abandonné
+      if (newSecondaryTitle.value.trim() !== sentTitle) return
+
+      errorMessage.value = ''
+      isSaving.value = true
+      const response = await api.post<WebtoonTitle>('/webtoon_titles', {
+        title: sentTitle,
+        webtoon: `/webtoons/${localWebtoon.value.id}`,
+      })
+      localWebtoon.value.secondaryTitles.push(response.data)
+      if (newSecondaryTitle.value.trim() === sentTitle) {
+        newSecondaryTitle.value = ''
+        isAddingSecondaryTitle.value = false
+      }
+      emit('saved', copyOf(localWebtoon.value))
+    } while (validatedSecondaryTitle !== sentTitle)
   } catch (err) {
     signalerErreur(err)
     errorMessage.value = "Erreur lors de l'ajout du titre secondaire."
