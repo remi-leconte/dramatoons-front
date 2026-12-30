@@ -143,16 +143,38 @@ describe('lien expiré', () => {
     expect(signalerErreur).toHaveBeenCalledExactlyOnceWith(refus, [400])
   })
 
-  it('nouveau mot de passe : le 400 est annoncé comme attendu', async () => {
-    useAuthStore().clear()
-    vi.mocked(api.get).mockResolvedValue({ data: {} })
-    vi.mocked(api.post).mockRejectedValue(refus)
+  async function ouvrirNouveauMotDePasse() {
+    setActivePinia(createPinia())
+    vi.mocked(api.get).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 401,
+      } as AxiosResponse),
+    )
+    await router.push('/reset-password?token=jeton')
     const vue = mount(ResetPasswordView, {
       global: {
         stubs: { RouterLink: true },
         plugins: [router],
       },
     })
+    await flushPromises()
+    return vue
+  }
+
+  it('nouveau mot de passe : le 400 est annoncé comme attendu à l’ouverture du lien', async () => {
+    vi.mocked(api.post).mockRejectedValue(refus)
+
+    await ouvrirNouveauMotDePasse()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/reset-password/verification', {
+      token: 'jeton',
+    })
+    expect(signalerErreur).toHaveBeenCalledExactlyOnceWith(refus, [400])
+  })
+
+  it('nouveau mot de passe : le 400 est annoncé comme attendu à l’envoi', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ data: null }).mockRejectedValueOnce(refus)
+    const vue = await ouvrirNouveauMotDePasse()
     await vue.get('#password').setValue('nouveau mot de passe')
     await vue.get('#confirmPassword').setValue('nouveau mot de passe')
     await vue.get('form').trigger('submit')
