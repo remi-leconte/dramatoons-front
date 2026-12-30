@@ -3,15 +3,22 @@
     <div class="auth-card profile-card">
       <h2>Réinitialisation du mot de passe</h2>
 
-      <div v-if="errorMessage" class="error-alert">
-        {{ errorMessage }}
-      </div>
+      <p v-if="lien === 'en-verification'" class="loading-text">
+        Vérification du lien en cours, veuillez patienter...
+      </p>
 
-      <div v-if="!token" class="error-alert">
-        Le jeton de réinitialisation est manquant. Veuillez réitérer votre demande.
-      </div>
+      <template v-else-if="lien === 'refuse'">
+        <div class="error-alert">Ce lien a expiré ou n'est plus valable.</div>
+        <div class="auth-footer">
+          <router-link to="/forgot-password">Demander un nouveau lien</router-link>
+        </div>
+      </template>
 
       <form v-else @submit.prevent="handleResetPassword">
+        <div v-if="errorMessage" class="error-alert">
+          {{ errorMessage }}
+        </div>
+
         <div class="input-group">
           <label for="password">Nouveau mot de passe</label>
           <ChampMotDePasse
@@ -45,22 +52,27 @@
 
 <script setup lang="ts">
 import type { ResetPasswordPayload } from '@/types'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../../services/api'
 import ChampMotDePasse from '@/components/ChampMotDePasse.vue'
+import { useFragmentDuLien } from '@/composables/useFragmentDuLien'
 import { erreurDeLongueur } from '@/services/motDePasse'
 import { messageDuChamp } from '@/services/validation'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
 const router = useRouter()
+const fragment = useFragmentDuLien()
 
+const lien = ref<'en-verification' | 'accepte' | 'refuse'>('en-verification')
 const loading = ref(false)
 const errorMessage = ref('')
 const passwordError = ref('')
 
 const token = computed<string | null>(() => {
+  if (fragment.value) return fragment.value.get('token')
   const queryToken = route.query.token
   if (Array.isArray(queryToken)) return queryToken[0] ?? null
   return queryToken ?? null
@@ -69,14 +81,35 @@ const token = computed<string | null>(() => {
 const newPassword = ref('')
 const confirmPassword = ref('')
 
+const verifierLien = async (jeton: string | null) => {
+  errorMessage.value = ''
+  passwordError.value = ''
+
+  if (!jeton) {
+    lien.value = 'refuse'
+    return
+  }
+
+  lien.value = 'en-verification'
+  let refuse = false
+  try {
+    await api.post('/users/reset-password/verification', { token: jeton })
+  } catch (error) {
+    signalerErreur(error, [400])
+    // Tout autre échec, 404 d'une API sans cette adresse compris, ne dit rien du lien : l'envoi du mot de passe le vérifie
+    refuse = isAxiosError(error) && error.response?.status === 400
+  }
+  if (token.value === jeton) lien.value = refuse ? 'refuse' : 'accepte'
+}
+
+watch(token, verifierLien, { immediate: true })
+
 const handleResetPassword = async () => {
   errorMessage.value = ''
   passwordError.value = ''
 
-  if (!token.value) {
-    errorMessage.value = 'Le jeton de réinitialisation est manquant.'
-    return
-  }
+  const jeton = token.value
+  if (!jeton) return
 
   if (newPassword.value !== confirmPassword.value) {
     errorMessage.value = 'Les mots de passe ne correspondent pas.'
@@ -90,17 +123,23 @@ const handleResetPassword = async () => {
 
   try {
     const payload: ResetPasswordPayload = {
-      token: token.value,
+      token: jeton,
       password: newPassword.value,
     }
 
     await api.post('/users/reset-password', payload)
     router.push({ path: '/login', query: { status: 'resetPassword' } })
   } catch (error) {
+    // 400 : lien expiré ; 404 : lien inconnu ou déjà utilisé
+    signalerErreur(error, [400])
+    if (token.value !== jeton) return
+
     passwordError.value = messageDuChamp(error, 'password')
     if (passwordError.value) return
 
-    if (isAxiosError(error) && error.response) {
+    if (isAxiosError(error) && [400, 404].includes(error.response?.status ?? 0)) {
+      lien.value = 'refuse'
+    } else if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue.'
     } else {
       errorMessage.value = 'Impossible de joindre le serveur.'
@@ -115,6 +154,10 @@ const handleResetPassword = async () => {
 .profile-card h2 {
   margin-bottom: 2rem;
   font-size: 1.8rem;
+}
+
+.loading-text {
+  color: #aaa;
 }
 
 .input-group {

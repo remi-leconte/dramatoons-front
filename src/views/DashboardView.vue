@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { lockScroll, unlockScroll } from '@/services/scrollLock'
 import type { Webtoon, HydraCollection } from '@/types'
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../services/api'
 import { useAuthStore } from '../stores/auth'
+import { useWebtoonsStore } from '../stores/webtoons'
 import { useEmailValide } from '../composables/useEmailValide'
 
 import { useWebtoonSearch } from '../composables/dashboard/useWebtoonSearch.ts'
@@ -15,9 +16,11 @@ import WebtoonModal from '../components/dashboard/WebtoonModal.vue'
 import DashboardHeader from '../components/dashboard/DashboardHeader.vue'
 import DashboardFilterBar from '../components/dashboard/DashboardFilterBar.vue'
 import ScrollToTopButton from '../components/dashboard/ScrollToTopButton.vue'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
 const authStore = useAuthStore()
+const webtoonsStore = useWebtoonsStore()
 
 const {
   activeTab,
@@ -32,43 +35,69 @@ const {
   toggleSort,
   toggleFilterVisibility,
   buildQueryUrl,
-  initPreferences,
 } = useWebtoonSearch()
 
 const { changeStatus, changeBookmark } = useWebtoonProgress()
 
-const webtoons = ref<Webtoon[]>([])
+const webtoonIds = ref<number[]>([])
+const webtoons = computed(() => webtoonsStore.lireListe(webtoonIds.value))
 const loading = ref(false)
 const nextPageUrl = ref<string | null>('/webtoons')
+const premierePageRecue = ref(false)
+const echec = ref(false)
 const observerTarget = ref<HTMLElement | null>(null)
-const selectedWebtoon = ref<Webtoon | null>(null)
-const isModalOpen = ref(false)
-const isInitializing = ref(true)
+const isCreating = ref(false)
+const selectedId = ref<number | null>(null)
+const selectedWebtoon = computed(() =>
+  selectedId.value === null ? undefined : webtoonsStore.lire(selectedId.value),
+)
+const isModalOpen = computed(() => isCreating.value || selectedWebtoon.value !== undefined)
+let demande = new AbortController()
 
 const fetchWebtoons = async () => {
   if (loading.value || !nextPageUrl.value) return
   loading.value = true
+  echec.value = false
+  const { signal } = demande
+  const echange = webtoonsStore.commencerEchange()
   try {
-    const { data } = await api.get<HydraCollection<Webtoon>>(nextPageUrl.value)
-    webtoons.value.push(...data.member)
+    const { data } = await api.get<HydraCollection<Webtoon>>(nextPageUrl.value, { signal })
+    webtoonIds.value.push(...echange.recevoirListe(data.member))
     nextPageUrl.value = data.view?.next ?? null
+    premierePageRecue.value = true
   } catch (error) {
-    console.error(error)
-    nextPageUrl.value = null
+    signalerErreur(error)
+    if (!signal.aborted) echec.value = true
   } finally {
-    loading.value = false
-    checkAndLoadMore()
+    if (!signal.aborted) {
+      loading.value = false
+      checkAndLoadMore()
+    }
   }
 }
 
 const resetAndFetchWebtoons = async () => {
-  webtoons.value = []
+  demande.abort()
+  demande = new AbortController()
+  loading.value = false
+  webtoonIds.value = []
+  premierePageRecue.value = false
   nextPageUrl.value = buildQueryUrl()
   await fetchWebtoons()
 }
 
+// Sans première page, la liste repart de zéro : un webtoon créé depuis l'échec y serait sinon en double
+const reessayer = () => (premierePageRecue.value ? fetchWebtoons() : resetAndFetchWebtoons())
+
+const messageEchec = computed(() => {
+  if (premierePageRecue.value) return "La suite de la liste n'a pas pu être chargée."
+  return activeTab.value === 'bibliotheque'
+    ? "Votre bibliothèque n'a pas pu être chargée."
+    : "Le catalogue n'a pas pu être chargé."
+})
+
 const checkAndLoadMore = () => {
-  if (!observerTarget.value || !nextPageUrl.value || loading.value) return
+  if (!observerTarget.value || !nextPageUrl.value || loading.value || echec.value) return
   nextTick(() => {
     if (observerTarget.value!.getBoundingClientRect().top <= window.innerHeight) {
       fetchWebtoons()
@@ -82,38 +111,33 @@ const selectTab = (tab: 'bibliotheque' | 'catalogue') => {
   resetAndFetchWebtoons()
 }
 
-const openModal = (webtoon: Webtoon | null = null) => {
-  selectedWebtoon.value = webtoon
-  isModalOpen.value = true
-  lockScroll()
-}
-
 const { exigerEmailValide } = useEmailValide()
 
 const openCreateModal = () => {
-  if (exigerEmailValide()) openModal(null)
+  if (exigerEmailValide()) isCreating.value = true
 }
 
 const closeModal = () => {
-  selectedWebtoon.value = null
-  isModalOpen.value = false
-  unlockScroll()
+  isCreating.value = false
+  selectedId.value = null
 }
 
-const handleModalSave = (updated: Webtoon) => {
-  const index = webtoons.value.findIndex((w) => w.id === updated.id)
-  if (index !== -1) webtoons.value[index] = updated
-  selectedWebtoon.value = updated
-}
+// Se ferme aussi quand le webtoon quitte le store : suppression, accès perdu, fin de la session
+watch(isModalOpen, (isOpen) => {
+  if (isOpen) {
+    lockScroll()
+    return
+  }
+  closeModal()
+  unlockScroll(authStore.isAuthenticated)
+})
+
 const handleWebtoonCreated = (created: Webtoon) => {
-  webtoons.value.unshift(created)
-  selectedWebtoon.value = created
-}
-const handleModalDelete = (id: number) => {
-  webtoons.value = webtoons.value.filter((item) => item.id !== id)
-}
-const removeWebtoon = (webtoon: Webtoon) => {
-  webtoons.value = webtoons.value.filter((item) => item !== webtoon)
+  if (created.id === undefined) return
+  webtoonsStore.ajouter(created)
+  webtoonIds.value.unshift(created.id)
+  selectedId.value = created.id
+  isCreating.value = false
 }
 
 const focusSearchInput = () => {
@@ -125,10 +149,7 @@ const focusSearchInput = () => {
 
 watch(
   [title, includedStatuses, excludedStatuses, sortBy, sortOrder],
-  async () => {
-    if (isInitializing.value) return
-    await resetAndFetchWebtoons()
-  },
+  () => resetAndFetchWebtoons(),
   { deep: true },
 )
 
@@ -142,18 +163,12 @@ watch(
 
 let observer: IntersectionObserver | null = null
 
-onMounted(async () => {
-  isInitializing.value = true
-  initPreferences()
-
-  const queryTitle = route.query.title
-  title.value = (Array.isArray(queryTitle) ? queryTitle[0] : queryTitle) || ''
+onMounted(() => {
   resetAndFetchWebtoons()
-  isInitializing.value = false
 
   observer = new IntersectionObserver(
     ([entry]) => {
-      if (entry?.isIntersecting) fetchWebtoons()
+      if (entry?.isIntersecting && !echec.value) fetchWebtoons()
     },
     { threshold: 0.1 },
   )
@@ -162,6 +177,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  demande.abort()
   observer?.disconnect()
   unlockScroll(false)
 })
@@ -197,18 +213,14 @@ onUnmounted(() => {
         v-for="(webtoon, index) in webtoons"
         :key="webtoon.id || index"
         :webtoon="webtoon"
-        @click="openModal(webtoon)"
-        @status-change="
-          async (newState) => (await changeStatus(webtoon, newState)) && removeWebtoon(webtoon)
-        "
-        @bookmark-change="
-          async (newBookmark) =>
-            (await changeBookmark(webtoon, newBookmark)) && removeWebtoon(webtoon)
-        "
+        :changement-refuse="webtoonsStore.changementRefuse(webtoon.id)"
+        @click="selectedId = webtoon.id ?? null"
+        @status-change="(newState) => changeStatus(webtoon, newState)"
+        @bookmark-change="(newBookmark) => changeBookmark(webtoon, newBookmark)"
       />
     </div>
 
-    <div v-else-if="webtoons.length == 0 && !loading" class="empty-library">
+    <div v-else-if="!loading && !echec" class="empty-library">
       <p v-if="activeTab == 'bibliotheque'">
         Votre bibliothèque est vide, vous pouvez suivre des webtoons via la
         <a href="#" @click.prevent="focusSearchInput">barre de recherche rapide</a>
@@ -220,6 +232,10 @@ onUnmounted(() => {
 
     <div ref="observerTarget" class="pagination-trigger">
       <div v-if="loading" class="loader-infinite">Chargement des prochains webtoons...</div>
+      <div v-if="echec" class="error-alert echec-liste" role="alert">
+        <span>{{ messageEchec }}</span>
+        <button type="button" class="btn-secondary" @click="reessayer">Réessayer</button>
+      </div>
       <p v-if="!nextPageUrl && webtoons.length > 0" class="end-message">Fin.</p>
     </div>
   </main>
@@ -230,9 +246,7 @@ onUnmounted(() => {
     v-if="isModalOpen"
     :webtoon="selectedWebtoon"
     @close="closeModal"
-    @saved="handleModalSave"
     @created="handleWebtoonCreated"
-    @deleted="handleModalDelete"
   />
 </template>
 
@@ -281,11 +295,19 @@ onUnmounted(() => {
 }
 
 .pagination-trigger {
-  height: 100px;
+  min-height: 100px;
   display: flex;
   justify-content: center;
   align-items: center;
   margin-top: 2rem;
+}
+
+.echec-liste {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
 }
 
 .loader-infinite,

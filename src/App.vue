@@ -1,34 +1,56 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useAuthStore } from './stores/auth'
-import { useRouter } from 'vue-router'
-import type { Webtoon } from '@/types'
+import { useWebtoonsStore } from './stores/webtoons'
+import { useRoute, useRouter } from 'vue-router'
 import HeaderSearch from './components/HeaderSearch.vue'
 import WebtoonModal from './components/dashboard/WebtoonModal.vue'
+import { lockScroll, unlockScroll } from '@/services/scrollLock'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const authStore = useAuthStore()
 const appVersion = __APP_VERSION__
 const router = useRouter()
+const route = useRoute()
+const webtoons = useWebtoonsStore()
 
-const selectedSearchWebtoon = ref<Webtoon | null>(null)
-const isSearchModalOpen = ref(false)
-
-const handleSelectWebtoon = (webtoon: Webtoon) => {
-  selectedSearchWebtoon.value = webtoon
-  isSearchModalOpen.value = true
-}
+const selectedSearchId = ref<number | null>(null)
+const selectedSearchWebtoon = computed(() =>
+  selectedSearchId.value === null ? undefined : webtoons.lire(selectedSearchId.value),
+)
+const isSearchModalOpen = computed(() => selectedSearchWebtoon.value !== undefined)
 
 const closeSearchModal = () => {
-  selectedSearchWebtoon.value = null
-  isSearchModalOpen.value = false
+  selectedSearchId.value = null
 }
+
+// Se ferme aussi quand le webtoon quitte le store : accès perdu, fin de la session
+watch(isSearchModalOpen, (isOpen) => {
+  if (isOpen) {
+    lockScroll()
+    return
+  }
+  closeSearchModal()
+  unlockScroll(authStore.isAuthenticated)
+})
+
+// La position n'est pas rendue : le routeur ouvre la page suivante en haut
+watch(
+  () => route.path,
+  () => {
+    if (!isSearchModalOpen.value) return
+    unlockScroll(false)
+    closeSearchModal()
+  },
+)
 
 const handleLogout = async () => {
   try {
     await authStore.logout()
     router.push('/')
   } catch (error) {
+    signalerErreur(error)
     window.alert(
       isAxiosError(error) && error.response
         ? 'Une erreur est survenue : vous êtes toujours connecté.'
@@ -46,7 +68,7 @@ const handleLogout = async () => {
         <span class="logo-badge">.OVH</span>
       </router-link>
 
-      <HeaderSearch v-if="authStore.isAuthenticated" @select-webtoon="handleSelectWebtoon" />
+      <HeaderSearch v-if="authStore.isAuthenticated" @select-webtoon="selectedSearchId = $event" />
 
       <div class="nav-actions">
         <template v-if="authStore.isAuthenticated">
@@ -67,7 +89,6 @@ const handleLogout = async () => {
       v-if="isSearchModalOpen"
       :webtoon="selectedSearchWebtoon"
       @close="closeSearchModal"
-      @deleted="closeSearchModal"
     />
 
     <footer class="app-footer">

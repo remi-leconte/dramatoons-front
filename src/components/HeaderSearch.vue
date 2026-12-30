@@ -3,26 +3,35 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { Webtoon, HydraCollection, ProgressState } from '@/types'
 import api from '../services/api'
+import { useWebtoonsStore } from '@/stores/webtoons'
 import { coverUrl } from '../services/cover'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const emit = defineEmits<{
-  (e: 'selectWebtoon', webtoon: Webtoon): void
+  (e: 'selectWebtoon', id: number): void
 }>()
+
+const webtoons = useWebtoonsStore()
 
 const searchInput = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
-const results = ref<Webtoon[]>([])
+const resultIds = ref<number[]>([])
+const results = computed(() => webtoons.lireListe(resultIds.value))
 const loading = ref(false)
+const echec = ref(false)
 const isOpen = ref(false)
 const searchContainer = ref<HTMLElement | null>(null)
 
 let debounceTimeout: ReturnType<typeof setTimeout> | null = null
+let demande = new AbortController()
 
 const handleInput = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
+  demande.abort()
+  echec.value = false
 
   if (!searchInput.value.trim()) {
-    results.value = []
+    resultIds.value = []
     isOpen.value = false
     loading.value = false
     return
@@ -32,33 +41,42 @@ const handleInput = () => {
   isOpen.value = true
 
   debounceTimeout = setTimeout(async () => {
+    demande = new AbortController()
+    const { signal } = demande
+    const echange = webtoons.commencerEchange()
     try {
       const { data } = await api.get<HydraCollection<Webtoon>>('/webtoons', {
         params: {
           title: searchInput.value.trim(),
           mode: 'search',
         },
+        signal,
       })
-      results.value = data.member
+      resultIds.value = echange.recevoirListe(data.member)
     } catch (error) {
-      console.error('Erreur lors de la recherche dans le header :', error)
-      results.value = []
+      signalerErreur(error)
+      if (!signal.aborted) {
+        resultIds.value = []
+        echec.value = true
+      }
     } finally {
-      loading.value = false
+      if (!signal.aborted) loading.value = false
     }
   }, 300)
 }
 
 const clearSearch = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
+  demande.abort()
   searchInput.value = ''
-  results.value = []
+  resultIds.value = []
   isOpen.value = false
   loading.value = false
+  echec.value = false
 }
 
 const selectItem = (webtoon: Webtoon) => {
-  emit('selectWebtoon', webtoon)
+  if (webtoon.id !== undefined) emit('selectWebtoon', webtoon.id)
   clearSearch()
 }
 
@@ -83,8 +101,9 @@ const getFrenchState = (state?: ProgressState | null): string => {
   }
 }
 
+// Le chemin du clic, car « Réessayer » a déjà quitté la page quand cette fonction s'exécute
 const handleClickOutside = (event: MouseEvent) => {
-  if (searchContainer.value && !searchContainer.value.contains(event.target as Node)) {
+  if (searchContainer.value && !event.composedPath().includes(searchContainer.value)) {
     isOpen.value = false
   }
 }
@@ -104,6 +123,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (debounceTimeout) clearTimeout(debounceTimeout)
+  demande.abort()
   document.removeEventListener('click', handleClickOutside)
   document.removeEventListener('keydown', handleGlobalKeydown)
 })
@@ -138,6 +159,11 @@ onUnmounted(() => {
         <div v-if="loading" class="search-state-message">
           <span class="pulse-loader"></span>
           Recherche en cours...
+        </div>
+
+        <div v-else-if="echec" class="error-alert echec-recherche" role="alert">
+          <span>La recherche n'a pas pu aboutir.</span>
+          <button type="button" class="btn-secondary" @click="handleInput">Réessayer</button>
         </div>
 
         <div v-else-if="results.length === 0" class="search-state-message">
@@ -273,6 +299,15 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.echec-recherche {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 8px;
 }
 
 .pulse-loader {

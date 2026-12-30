@@ -4,6 +4,7 @@ import { isAxiosError } from 'axios'
 import api from '../../services/api'
 import { tropDeDemandes } from '@/services/tentatives'
 import type { User, HydraCollection, UserSortKey, SortOrderOption } from '@/types'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const users = ref<User[]>([])
 const loading = ref(false)
@@ -47,7 +48,12 @@ const formatDate = (dateString?: string | null): string => {
   }).format(new Date(dateString))
 }
 
+let demande = new AbortController()
+
 const fetchUsers = async (page = 1) => {
+  demande.abort()
+  demande = new AbortController()
+  const { signal } = demande
   loading.value = true
   try {
     const params = new URLSearchParams()
@@ -71,16 +77,16 @@ const fetchUsers = async (page = 1) => {
 
     params.append(`order[${sortKey.value}]`, sortOrder.value)
 
-    const { data } = await api.get<HydraCollection<User>>(`/users?${params.toString()}`)
+    const { data } = await api.get<HydraCollection<User>>(`/users?${params.toString()}`, { signal })
 
     users.value = data.member
 
     totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
     currentPage.value = page
   } catch (error) {
-    console.error('Erreur lors de la récupération des utilisateurs :', error)
+    signalerErreur(error)
   } finally {
-    loading.value = false
+    if (!signal.aborted) loading.value = false
   }
 }
 
@@ -134,10 +140,10 @@ const handleConfirmAction = async () => {
       selectedUser.value.publish = updatedStatus
     }
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error) && error.response?.status === 429) {
       alert(tropDeDemandes(error.response))
     } else {
-      console.error("Erreur lors de l'action :", error)
       alert('Une erreur est survenue lors du traitement.')
     }
   } finally {
@@ -264,9 +270,11 @@ onMounted(() => fetchUsers())
     </table>
 
     <div class="pagination" v-if="totalPages > 1">
-      <button :disabled="currentPage <= 1" @click="fetchUsers(currentPage - 1)">Précédent</button>
+      <button :disabled="loading || currentPage <= 1" @click="fetchUsers(currentPage - 1)">
+        Précédent
+      </button>
       <span>{{ currentPage }} / {{ totalPages }}</span>
-      <button :disabled="currentPage >= totalPages" @click="fetchUsers(currentPage + 1)">
+      <button :disabled="loading || currentPage >= totalPages" @click="fetchUsers(currentPage + 1)">
         Suivant
       </button>
     </div>

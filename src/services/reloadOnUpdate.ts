@@ -25,6 +25,7 @@ export function createPreloadErrorHandler(navigate: () => void): (event: Event) 
       const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0)
       if (Date.now() - last < MIN_RELOAD_INTERVAL_MS) return
       sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+      // eslint-disable-next-line no-restricted-syntax -- stockage indisponible, propre à ce navigateur
     } catch {
       // Sans sessionStorage, impossible de détecter une boucle : on laisse l'erreur s'afficher
       return
@@ -44,4 +45,18 @@ export function trackRequestedPath(router: Router, initialPath: string): () => s
     requestedPath = to.fullPath
   })
   return () => requestedPath
+}
+
+// Vers la page déjà affichée, une adresse avec « # » ne fait que défiler : seul reload() la recharge.
+export function chargerPage(
+  adresse: string,
+  location: Pick<Location, 'href' | 'assign' | 'reload'> = window.location,
+): void {
+  const affichee = new URL(location.href)
+  const demandee = new URL(adresse, affichee)
+  if (demandee.pathname === affichee.pathname && demandee.search === affichee.search) {
+    location.reload()
+  } else {
+    location.assign(adresse)
+  }
 }

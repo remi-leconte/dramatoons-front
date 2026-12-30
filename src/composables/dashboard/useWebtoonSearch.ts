@@ -60,6 +60,7 @@ export function useWebtoonSearch() {
           isFilterVisible.value = prefs.isFilterVisible
         }
       }
+      // eslint-disable-next-line no-restricted-syntax -- stockage indisponible ou illisible, propre à ce navigateur
     } catch (e) {
       console.error('Erreur lors de la lecture du cache local', e)
     }
@@ -126,6 +127,5 @@ export function useWebtoonSearch() {
     toggleSort,
     toggleFilterVisibility,
     buildQueryUrl,
-    initPreferences,
   }
 }

@@ -188,6 +188,7 @@ import { lienRefuse, profilRefuse, tropDeTentatives } from '@/services/tentative
 import { messageDuChamp } from '@/services/validation'
 import { AVERTISSEMENT_EMAIL, adresseOuNull } from '@/services/email'
 import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 interface ProfileForm {
   id?: number
@@ -261,6 +262,7 @@ onMounted(async () => {
     form.value.verified = data.verified ?? false
     retenirEtatEmail(form.value.verified)
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error) && error.response) {
       errorMessage.value = 'Une erreur est survenue lors de la récupération du profil.'
     } else {
@@ -324,6 +326,7 @@ const handleUpdateProfile = async () => {
       form.value.currentPassword = ''
     }
   } catch (error) {
+    signalerErreur(error)
     passwordError.value = messageDuChamp(error, 'plainPassword')
     currentPasswordError.value = messageDuChamp(error, 'currentPassword')
     emailError.value = messageDuChamp(error, 'email')
@@ -354,6 +357,7 @@ const handleResendVerification = async () => {
 
     infoMessage.value = 'Un nouveau lien de validation a été envoyé sur votre adresse email.'
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error) && error.response?.status === 429) {
       errorMessage.value = lienRefuse(error.response)
     } else if (isAxiosError(error) && error.response) {
@@ -378,6 +382,7 @@ const handleCancelPending = async () => {
     adresseEnAttente.value = ''
     infoMessage.value = "L'adresse en attente a été annulée."
   } catch (error) {
+    signalerErreur(error)
     if (isAxiosError(error) && error.response) {
       errorMessage.value = "Une erreur est survenue lors de l'annulation."
     } else {
@@ -409,6 +414,7 @@ const handleDeleteAccount = async () => {
     authStore.clear()
     router.push('/')
   } catch (error) {
+    signalerErreur(error)
     // Mot de passe refusé : la fenêtre reste ouverte pour le corriger
     deletePasswordError.value = messageDuChamp(error, 'currentPassword')
     if (deletePasswordError.value) return

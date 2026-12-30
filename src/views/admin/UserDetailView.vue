@@ -8,6 +8,7 @@ import api from '../../services/api'
 import { messageDuChamp } from '@/services/validation'
 import { adresseOuNull } from '@/services/email'
 import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
 const router = useRouter()
@@ -62,7 +63,7 @@ const fetchData = async () => {
     )
     userProgressions.value = progressRes.data.member
   } catch (error) {
-    console.error('Erreur lors de la récupération du détail :', error)
+    signalerErreur(error)
   } finally {
     loading.value = false
   }
@@ -99,7 +100,7 @@ const handleUpdate = async () => {
       alert('Modifications enregistrées.')
     }
   } catch (error) {
-    console.error('Erreur de mise à jour :', error)
+    signalerErreur(error)
     // Son propre login ou email se change depuis le profil, avec le mot de passe actuel
     alert(
       messageDuChamp(error, 'currentPassword')
@@ -117,7 +118,7 @@ const handleDelete = async () => {
     await api.delete(`/users/${userId}`)
     router.push('/admin/users')
   } catch (error) {
-    console.error('Erreur de suppression :', error)
+    signalerErreur(error)
     // Son propre compte se supprime depuis le profil : l'API le dit
     const detail =
       isAxiosError<{ detail?: string }>(error) && error.response?.status === 403

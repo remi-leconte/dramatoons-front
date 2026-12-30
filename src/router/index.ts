@@ -1,12 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { PROFIL_EMAIL_A_VALIDER } from '../composables/useEmailValide'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   // Toute page s'ouvre en haut, même avec Précédent, sauf un lien vers une section (#retrait)
+  // Après « # », un lien reçu par mail porte ses paramètres, pas une section
   scrollBehavior(to) {
-    if (to.hash) return { el: to.hash, top: 20 }
+    if (to.hash && !to.meta.lienDeMail) return { el: to.hash, top: 20 }
     return { top: 0 }
   },
   routes: [
@@ -52,6 +54,7 @@ const router = createRouter({
       path: '/verify',
       name: 'verify',
       component: () => import('../views/auth/VerifyView.vue'),
+      meta: { lienDeMail: true },
     },
     {
       path: '/forgot-password',
@@ -63,7 +66,7 @@ const router = createRouter({
       path: '/reset-password',
       name: 'reset-password',
       component: () => import('../views/auth/ResetPasswordView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, lienDeMail: true },
     },
     {
       path: '/admin/users',
@@ -97,7 +100,8 @@ router.beforeEach(async (to) => {
 
   try {
     await authStore.loadSession()
-  } catch {
+  } catch (error) {
+    signalerErreur(error)
     window.alert('Impossible de joindre le serveur. Veuillez réessayer.')
     // Sans savoir si l'utilisateur est connecté, une page réservée ne s'ouvre pas
     if (to.matched.some((record) => record.meta.requiresAuth)) return false
@@ -127,5 +131,7 @@ router.beforeEach(async (to) => {
     }
   }
 })
+
+router.onError((error) => signalerErreur(error))
 
 export default router

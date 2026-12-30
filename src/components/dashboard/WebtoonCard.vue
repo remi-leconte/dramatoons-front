@@ -3,6 +3,7 @@
 import { ref, computed, watch } from 'vue'
 import { useAuthStore } from '../../stores/auth.ts'
 import { coverUrl } from '../../services/cover'
+import ChampChapitre from '../ChampChapitre.vue'
 import StatusSelect from '../card/StatusSelect.vue'
 
 const props = defineProps({
@@ -19,6 +20,10 @@ const props = defineProps({
   cover: {
     type: String,
     default: null,
+  },
+  changementRefuse: {
+    type: Boolean,
+    default: false,
   },
 })
 const emit = defineEmits(['status-change', 'bookmark-change'])
@@ -94,11 +99,9 @@ const startEditingBookmark = () => {
 
 const saveBookmarkInput = () => {
   isEditingBookmark.value = false
-  if (bookmarkInput.value !== null && !isNaN(bookmarkInput.value)) {
-    const nextValue = Math.max(0, Number(bookmarkInput.value))
-    tempBookmark.value = nextValue
-    debouncedEmitBookmark(nextValue)
-  }
+  const nextValue = bookmarkInput.value ?? 0
+  tempBookmark.value = nextValue
+  debouncedEmitBookmark(nextValue)
 }
 </script>
 
@@ -125,10 +128,8 @@ const saveBookmarkInput = () => {
       <div class="overlay">
         <div v-if="showControls" class="quick-actions-container" @click.stop>
           <div v-if="isEditingBookmark" class="bookmark-edit-wrapper">
-            <input
-              type="number"
-              v-model.number="bookmarkInput"
-              min="0"
+            <ChampChapitre
+              v-model="bookmarkInput"
               class="quick-bookmark-input"
               @keyup.enter="saveBookmarkInput"
               @blur="saveBookmarkInput"
@@ -166,6 +167,9 @@ const saveBookmarkInput = () => {
     </div>
 
     <div class="info">
+      <p v-if="changementRefuse" class="error-alert changement-refuse" role="alert">
+        Changement non enregistré.
+      </p>
       <div class="title-row">
         <h3 class="title" :title="webtoon.title.title">
           {{ webtoon.title.title }}
@@ -322,17 +326,14 @@ const saveBookmarkInput = () => {
   outline: none;
 }
 
-.quick-bookmark-input::-webkit-outer-spin-button,
-.quick-bookmark-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.quick-bookmark-input {
-  -moz-appearance: textfield;
-}
-
 .info {
   margin-top: 10px;
+}
+
+.changement-refuse {
+  margin: 0 0 8px;
+  padding: 6px;
+  font-size: 0.75rem;
 }
 
 .title-row {

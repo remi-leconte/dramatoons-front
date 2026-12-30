@@ -41,17 +41,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRouter, useRoute } from 'vue-router'
 import api from '../../services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useFragmentDuLien } from '@/composables/useFragmentDuLien'
+import { signalerErreur } from '@/services/suiviErreurs'
 
 const PARAMETRES_DU_LIEN = ['expires', 'id', 'signature', 'token']
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const fragment = useFragmentDuLien()
 
 const loading = ref(true)
 const errorMessage = ref('')
@@ -59,14 +62,22 @@ const successMessage = ref('')
 // Un nouveau lien n'y changerait rien : l'adresse est à un autre compte
 const adressePrise = ref(false)
 
-onMounted(async () => {
-  // L'API a signé tous les paramètres du lien : ils lui sont renvoyés tels quels, dans l'URL
+const verifier = async () => {
+  const lien = fragment.value
+  // Sans fragment, la page a été quittée : la réussite s'annonce quand même, comme pour un lien en « ? »
+  const lienRemplace = () => fragment.value !== null && fragment.value !== lien
+  // L'API a signé tous les paramètres du lien : ils lui sont renvoyés tels quels
   const params: Record<string, string> = {}
-  for (const [nom, valeur] of Object.entries(route.query)) {
+  for (const [nom, valeur] of lien ?? Object.entries(route.query)) {
     if (typeof valeur === 'string') {
       params[nom] = valeur
     }
   }
+
+  loading.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  adressePrise.value = false
 
   if (PARAMETRES_DU_LIEN.some((nom) => !params[nom])) {
     errorMessage.value = 'Le lien de vérification est incomplet.'
@@ -75,19 +86,23 @@ onMounted(async () => {
   }
 
   try {
-    await api.post('/users/verify', null, { params })
+    // Un lien en « ? » reste envoyé dans l'URL : une API remise à la version précédente ne lit pas le corps
+    await (lien ? api.post('/users/verify', params) : api.post('/users/verify', null, { params }))
 
     // La page de connexion est réservée aux visiteurs : un utilisateur connecté (après un changement d'email) reste ici
     // Limite acceptée : la réponse ne dit rien du compte, donc un utilisateur connecté qui ouvre le lien d'un autre compte
     // lit tout de même « Votre adresse email est vérifiée. » et est renvoyé vers son propre profil
     if (authStore.isAuthenticated) {
-      successMessage.value = 'Votre adresse email est vérifiée.'
+      if (!lienRemplace()) successMessage.value = 'Votre adresse email est vérifiée.'
       // Sans attendre : une panne laisse seulement le compte en mémoire tel qu'avant, relu par le profil
-      authStore.reloadSession().catch(() => {})
-    } else {
+      authStore.reloadSession().catch((error) => signalerErreur(error))
+    } else if (!lienRemplace()) {
       router.push({ path: '/login', query: { status: 'verified' } })
     }
   } catch (error) {
+    signalerErreur(error, [400])
+    if (lienRemplace()) return
+
     if (isAxiosError(error) && error.response?.status === 409) {
       adressePrise.value = true
       errorMessage.value = 'Cette adresse email est déjà utilisée par un autre compte.'
@@ -99,9 +114,13 @@ onMounted(async () => {
       errorMessage.value = 'Impossible de joindre le serveur.'
     }
   } finally {
-    loading.value = false
+    if (!lienRemplace()) loading.value = false
   }
-})
+}
+
+onMounted(verifier)
+// « post » : quand la page est quittée, elle est démontée avant, et l'adresse suivante n'est pas lue comme un lien
+watch(fragment, verifier, { flush: 'post' })
 </script>
 
 <style scoped>

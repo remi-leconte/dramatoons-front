@@ -8,7 +8,7 @@ import App from '@/App.vue'
 
 const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => void>() }))
 
-vi.mock('vue-router', () => ({ useRouter: () => router }))
+vi.mock('vue-router', () => ({ useRouter: () => router, useRoute: () => ({ path: '/' }) }))
 vi.mock('@/services/api', () => ({
   default: { post: vi.fn<(...args: unknown[]) => Promise<unknown>>() },
   COVER_BASE_URL: '',

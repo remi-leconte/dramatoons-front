@@ -5,7 +5,10 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import DashboardView from '@/views/DashboardView.vue'
 import WebtoonCard from '@/components/dashboard/WebtoonCard.vue'
+import DashboardFilterBar from '@/components/dashboard/DashboardFilterBar.vue'
+import DashboardHeader from '@/components/dashboard/DashboardHeader.vue'
 import WebtoonModal from '@/components/dashboard/WebtoonModal.vue'
+import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -15,8 +18,9 @@ vi.mock('@/services/api', () => ({
   COVER_BASE_URL: 'https://api.test/upload/cover/',
 }))
 const push = vi.hoisted(() => vi.fn<(destination: unknown) => void>())
+const adresse = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
+  useRoute: () => adresse,
   useRouter: () => ({ push }),
 }))
 
@@ -43,6 +47,7 @@ async function afficher(verified = true) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  adresse.query = {}
   setActivePinia(createPinia())
   vi.stubGlobal('scrollTo', scrollTo)
   vi.stubGlobal(
@@ -145,5 +150,273 @@ describe('DashboardView (bouton de création et email validé)', () => {
       query: { raison: 'email-a-valider' },
     })
     expect(vue.findComponent(WebtoonModal).exists()).toBe(false)
+  })
+})
+
+describe('DashboardView (choix changé pendant un chargement)', () => {
+  const webtoon = (id: number, title: string) => ({
+    id,
+    title: { title },
+    status: 'ongoing',
+    publish: true,
+  })
+  const page = (id: number, titre: string, next?: string) => ({
+    member: [webtoon(id, titre)],
+    ...(next && { view: { next } }),
+  })
+
+  function demander() {
+    const { demandes, get } = demandesEnAttente()
+    vi.mocked(api.get).mockImplementation(get)
+    return demandes
+  }
+  const titres = (vue: Awaited<ReturnType<typeof afficher>>) =>
+    vue.findAllComponents(WebtoonCard).map((carte) => carte.props('webtoon').title.title)
+  const barre = (vue: Awaited<ReturnType<typeof afficher>>) =>
+    vue.getComponent(DashboardFilterBar).vm
+
+  type Vue = Awaited<ReturnType<typeof afficher>>
+  const CHOIX: [string, (vue: Vue) => void, string, string][] = [
+    [
+      'd’onglet',
+      (vue) => vue.getComponent(DashboardHeader).vm.$emit('selectTab', 'catalogue'),
+      'mode',
+      'catalogue',
+    ],
+    ['de filtre d’état', (vue) => barre(vue).$emit('cycleStatus', 'pause'), 'status[]', 'pause'],
+    ['de tri', (vue) => barre(vue).$emit('toggleSort', 'title', 'asc'), 'sortBy', 'title'],
+    ['de texte', (vue) => barre(vue).$emit('update:title', 'solo'), 'title', 'solo'],
+  ]
+
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it.each(CHOIX)(
+    'un changement %s annule la première page et n’affiche que le nouveau choix',
+    async (_, changer, cle, valeur) => {
+      const demandes = demander()
+      const vue = await afficher()
+
+      changer(vue)
+      await flushPromises()
+
+      expect(demandes).toHaveLength(2)
+      expect(demandes[0]!.signal?.aborted).toBe(true)
+      expect(demandes[1]!.params.get(cle)).toBe(valeur)
+      expect(vue.find('.loader-infinite').exists()).toBe(true)
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
+
+      demandes[1]!.repondre(page(2, 'Nouveau'))
+      demandes[0]!.repondre(page(1, 'Ancien'))
+      await flushPromises()
+
+      expect(titres(vue)).toEqual(['Nouveau'])
+      expect(vue.find('.loader-infinite').exists()).toBe(false)
+    },
+  )
+
+  it.each(CHOIX)(
+    'un changement %s pendant le chargement de la suite l’abandonne, puis charge la suite du nouveau choix',
+    async (_, changer) => {
+      const demandes = demander()
+      const vue = await afficher()
+      demandes[0]!.repondre(page(1, 'Ancien', '/webtoons?ancien&page=2'))
+      await flushPromises()
+      expect(demandes[1]!.url).toBe('/webtoons?ancien&page=2')
+
+      changer(vue)
+      await flushPromises()
+      expect(demandes[1]!.signal?.aborted).toBe(true)
+      demandes[1]!.repondre(page(2, 'Suite ancienne', '/webtoons?ancien&page=3'))
+      demandes[2]!.repondre(page(3, 'Nouveau', '/webtoons?nouveau&page=2'))
+      await flushPromises()
+
+      expect(demandes).toHaveLength(4)
+      expect(demandes[3]!.url).toBe('/webtoons?nouveau&page=2')
+      demandes[3]!.repondre(page(4, 'Suite nouvelle'))
+      await flushPromises()
+
+      expect(titres(vue)).toEqual(['Nouveau', 'Suite nouvelle'])
+    },
+  )
+
+  it('sans changement, ne demande pas deux fois la suite pendant son chargement', async () => {
+    let defilement: (entrees: { isIntersecting: boolean }[]) => void = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(rappel: typeof defilement) {
+          defilement = rappel
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const demandes = demander()
+    await afficher()
+    demandes[0]!.repondre(page(1, 'Solo', '/webtoons?page=2'))
+    await flushPromises()
+
+    defilement([{ isIntersecting: true }])
+    await flushPromises()
+
+    expect(demandes).toHaveLength(2)
+    expect(demandes[1]!.signal?.aborted).toBe(false)
+  })
+
+  const message = (vue: Vue) => vue.find('[role="alert"] span')
+  const reessayer = (vue: Vue) => vue.get('[role="alert"] button').trigger('click')
+
+  it('un échec de la suite garde les webtoons et le dit ; seul « Réessayer » reprend, à la même adresse', async () => {
+    let defilement: (entrees: { isIntersecting: boolean }[]) => void = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(rappel: typeof defilement) {
+          defilement = rappel
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.repondre(page(1, 'Solo', '/webtoons?page=2'))
+    await flushPromises()
+
+    demandes[1]!.echouer(new Error('panne'))
+    await flushPromises()
+    defilement([{ isIntersecting: true }])
+    await flushPromises()
+
+    expect(titres(vue)).toEqual(['Solo'])
+    expect(message(vue).text()).toBe("La suite de la liste n'a pas pu être chargée.")
+    expect(vue.find('.end-message').exists()).toBe(false)
+    expect(vue.find('.loader-infinite').exists()).toBe(false)
+    expect(demandes).toHaveLength(2)
+
+    await reessayer(vue)
+    expect(message(vue).exists()).toBe(false)
+    expect(demandes).toHaveLength(3)
+    expect(demandes[2]!.url).toBe('/webtoons?page=2')
+    demandes[2]!.repondre(page(2, 'Duo'))
+    await flushPromises()
+
+    expect(titres(vue)).toEqual(['Solo', 'Duo'])
+    expect(vue.get('.end-message').text()).toBe('Fin.')
+  })
+
+  it('un nouveau choix après un échec retire le message et charge la liste', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.echouer(new Error('panne'))
+    await flushPromises()
+
+    barre(vue).$emit('cycleStatus', 'pause')
+    await flushPromises()
+
+    expect(demandes).toHaveLength(2)
+    expect(message(vue).exists()).toBe(false)
+  })
+
+  it('un échec du premier chargement le dit dans chaque onglet, à la place de la liste vide, et « Réessayer » garde les filtres et le tri', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.echouer(new Error('panne'))
+    await flushPromises()
+    expect(message(vue).text()).toBe("Votre bibliothèque n'a pas pu être chargée.")
+    expect(vue.find('.empty-library').exists()).toBe(false)
+
+    vue.getComponent(DashboardHeader).vm.$emit('selectTab', 'catalogue')
+    barre(vue).$emit('cycleStatus', 'pause')
+    barre(vue).$emit('toggleSort', 'title', 'asc')
+    await flushPromises()
+    demandes[demandes.length - 1]!.echouer(new Error('panne'))
+    await flushPromises()
+    expect(message(vue).text()).toBe("Le catalogue n'a pas pu être chargé.")
+    expect(vue.find('.empty-library').exists()).toBe(false)
+
+    const refusee = demandes[demandes.length - 1]!.url
+    const nombre = demandes.length
+    await reessayer(vue)
+    expect(demandes).toHaveLength(nombre + 1)
+    expect(demandes[demandes.length - 1]!.url).toBe(refusee)
+    demandes[demandes.length - 1]!.repondre(page(1, 'Solo'))
+    await flushPromises()
+
+    expect(titres(vue)).toEqual(['Solo'])
+    expect(message(vue).exists()).toBe(false)
+  })
+
+  it('un webtoon créé après un premier chargement en échec n’apparaît qu’une fois après « Réessayer »', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.echouer(new Error('panne'))
+    await flushPromises()
+    await vue.get('.btn-create').trigger('click')
+    vue.getComponent(WebtoonModal).vm.$emit('created', webtoon(1, 'Neuf'))
+    await flushPromises()
+    expect(titres(vue)).toEqual(['Neuf'])
+    expect(message(vue).text()).toBe("Votre bibliothèque n'a pas pu être chargée.")
+
+    await reessayer(vue)
+    demandes[1]!.repondre(page(1, 'Neuf'))
+    await flushPromises()
+
+    expect(titres(vue)).toEqual(['Neuf'])
+  })
+
+  it('une liste réellement vide garde son message, sans échec', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.repondre({ member: [] })
+    await flushPromises()
+    expect(vue.get('.empty-library').text()).toContain('Votre bibliothèque est vide')
+
+    vue.getComponent(DashboardHeader).vm.$emit('selectTab', 'catalogue')
+    await flushPromises()
+    demandes[1]!.repondre({ member: [] })
+    await flushPromises()
+    expect(vue.get('.empty-library').text()).toBe('Aucun résultat pour votre recherche.')
+    expect(message(vue).exists()).toBe(false)
+  })
+
+  it('quitter la page annule la demande en cours', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+
+    vue.unmount()
+
+    expect(demandes[0]!.signal?.aborted).toBe(true)
+  })
+
+  it('ne fait qu’une demande à l’ouverture, avec le titre de l’adresse', async () => {
+    adresse.query = { title: 'solo' }
+    const demandes = demander()
+    await afficher()
+
+    expect(demandes).toHaveLength(1)
+    expect(demandes[0]!.params.get('title')).toBe('solo')
+  })
+
+  it('ne fait qu’une demande à l’ouverture, avec les préférences enregistrées', async () => {
+    localStorage.setItem(
+      'dramatoons_search_prefs',
+      JSON.stringify({
+        includedStatuses: ['reading'],
+        excludedStatuses: ['break'],
+        sortBy: 'title',
+        sortOrder: 'asc',
+      }),
+    )
+    const demandes = demander()
+    await afficher()
+
+    expect(demandes).toHaveLength(1)
+    expect(demandes[0]!.params.getAll('status[]')).toEqual(['reading'])
+    expect(demandes[0]!.params.getAll('exclude_status[]')).toEqual(['break'])
+    expect(demandes[0]!.params.get('sortBy')).toBe('title')
+    expect(demandes[0]!.params.get('sortOrder')).toBe('asc')
   })
 })

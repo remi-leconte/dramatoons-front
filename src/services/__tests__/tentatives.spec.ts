@@ -1,6 +1,7 @@
 import { AxiosHeaders, type AxiosResponse } from 'axios'
 import { describe, expect, it } from 'vitest'
 import {
+  changementImposeRefuse,
   lienRefuse,
   profilRefuse,
   tropDeDemandes,
@@ -114,5 +115,16 @@ describe('tropDeDemandes et profilRefuse (mot de passe oublié et profil, après
 
   it('profilRefuse garde le message du mot de passe actuel pour un autre refus 429', () => {
     expect(profilRefuse(refus('60'))).toBe('Trop de tentatives. Réessayez dans une minute.')
+  })
+})
+
+describe('changementImposeRefuse (nouveau mot de passe imposé à la connexion)', () => {
+  it('donne le message des changements pour le type « trop-de-modifications », sinon celui des tentatives de connexion', () => {
+    expect(changementImposeRefuse(refus('1800', { type: 'trop-de-modifications' }))).toBe(
+      'Trop de modifications de votre compte. Réessayez dans 30 minutes.',
+    )
+    expect(changementImposeRefuse(refus('60'))).toBe(
+      'Trop de tentatives de connexion. Réessayez dans une minute.',
+    )
   })
 })

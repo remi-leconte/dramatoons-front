@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import api from '@/services/api'
 import WebtoonListView from '@/views/admin/WebtoonListView.vue'
+import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -79,5 +80,89 @@ describe('WebtoonListView (administration des webtoons)', () => {
 
     expect(vue.text()).toContain('Solo')
     expect(vue.get('.pagination').text()).toContain('1 / 3')
+  })
+})
+
+describe('WebtoonListView (demandes pendant un chargement)', () => {
+  const page = (id: number, titre: string, totalItems: number) => ({
+    member: [{ id, title: { title: titre }, status: 'ongoing', publish: true }],
+    totalItems,
+  })
+  const boutonsDePage = (vue: ReturnType<typeof mount>) =>
+    vue.findAll('.pagination button').map((bouton) => bouton.attributes('disabled') !== undefined)
+
+  async function preparer() {
+    const { demandes, get } = demandesEnAttente()
+    vi.mocked(api.get).mockImplementation(get)
+    const vue = mount(WebtoonListView, { global: { stubs: { RouterLink: true } } })
+    demandes[0]!.repondre(page(1, 'premier', 100))
+    await flushPromises()
+    await vue.findAll('.pagination button')[1]!.trigger('click')
+    demandes[1]!.repondre(page(2, 'deuxieme', 100))
+    await flushPromises()
+    expect(vue.get('.pagination').text()).toContain('2 / 5')
+    return { demandes, vue }
+  }
+
+  it.each([
+    [
+      'une autre recherche',
+      async (vue: ReturnType<typeof mount>) => {
+        await vue.get('input[placeholder="Titre..."]').setValue('autre')
+        await vue.get('form').trigger('submit')
+      },
+      { title: 'autre', itemsPerPage: '20' },
+    ],
+    [
+      'un autre nombre de lignes par page',
+      (vue: ReturnType<typeof mount>) => vue.findAll('select').pop()!.setValue(50),
+      { title: 'ancienne', itemsPerPage: '50' },
+    ],
+    [
+      '« Réinitialiser »',
+      (vue: ReturnType<typeof mount>) => vue.get('.btn-secondary').trigger('click'),
+      { title: null, itemsPerPage: '20' },
+    ],
+  ])('%s remplace la demande en cours', async (_, changer, attendus) => {
+    const { demandes, vue } = await preparer()
+    await vue.get('input[placeholder="Titre..."]').setValue('ancienne')
+    await vue.get('form').trigger('submit')
+
+    await changer(vue)
+
+    expect(demandes).toHaveLength(4)
+    expect(demandes[2]!.signal?.aborted).toBe(true)
+    for (const [cle, valeur] of Object.entries({ ...attendus, page: '1' })) {
+      expect(demandes[3]!.params.get(cle)).toBe(valeur)
+    }
+    await flushPromises()
+    expect(vue.find('.loading').exists()).toBe(true)
+
+    demandes[3]!.repondre(page(4, 'nouveau', 60))
+    demandes[2]!.repondre(page(3, 'ancien', 200))
+    await flushPromises()
+
+    expect(vue.get('tbody').text()).toContain('nouveau')
+    expect(vue.get('tbody').text()).not.toContain('ancien')
+    expect(vue.get('.pagination').text()).toContain(
+      attendus.itemsPerPage === '50' ? '1 / 2' : '1 / 3',
+    )
+  })
+
+  it('grise « Précédent » et « Suivant » pendant le chargement, et les rend après une réponse ou un échec', async () => {
+    const { demandes, vue } = await preparer()
+    expect(boutonsDePage(vue)).toEqual([false, false])
+
+    await vue.findAll('.pagination button')[1]!.trigger('click')
+    expect(boutonsDePage(vue)).toEqual([true, true])
+    demandes[2]!.repondre(page(3, 'troisieme', 100))
+    await flushPromises()
+    expect(boutonsDePage(vue)).toEqual([false, false])
+
+    await vue.findAll('.pagination button')[1]!.trigger('click')
+    expect(boutonsDePage(vue)).toEqual([true, true])
+    demandes[3]!.echouer(new Error('panne'))
+    await flushPromises()
+    expect(boutonsDePage(vue)).toEqual([false, false])
   })
 })

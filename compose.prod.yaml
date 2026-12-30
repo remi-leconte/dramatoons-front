@@ -6,5 +6,9 @@ services:
     image: ghcr.io/remi-leconte/dramatoons-front@${IMAGE_DIGEST:?IMAGE_DIGEST vaut sha256:<empreinte>}
     environment:
       API_URL: ${API_URL:?}
+      DEPLOY_ENV: ${DEPLOY_ENV:?}
+      # Suivi des erreurs : vides, rien n'est envoyé
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ORIGIN: ${SENTRY_ORIGIN:-}
     ports:
       - "127.0.0.1:${HTTP_PORT:?}:80"
