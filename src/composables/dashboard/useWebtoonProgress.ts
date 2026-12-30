@@ -72,6 +72,7 @@ export function useWebtoonProgress() {
       Object.assign(progress, previous)
       return
     }
+    if (webtoon.id !== undefined) echange.oublierRefus(webtoon.id)
 
     const enAttente = webtoon.id === undefined ? undefined : files.get(webtoon.id)
     const file: FileDEnregistrement = enAttente ?? {
@@ -99,6 +100,7 @@ export function useWebtoonProgress() {
     } catch (error) {
       signalerErreur(error)
       Object.assign(progress, file.enregistre)
+      if (webtoon.id !== undefined) echange.noterRefus(webtoon.id)
     } finally {
       if (webtoon.id !== undefined && files.get(webtoon.id)?.enCours === enregistrement) {
         files.delete(webtoon.id)

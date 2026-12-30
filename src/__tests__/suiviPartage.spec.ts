@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick, reactive } from 'vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useWebtoonsStore } from '@/stores/webtoons'
 import App from '@/App.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import WebtoonCard from '@/components/dashboard/WebtoonCard.vue'
@@ -192,6 +193,75 @@ describe('Suivi changé dans la fenêtre ouverte depuis la recherche du bandeau'
     expect(vue.find('.error-alert').exists()).toBe(false)
     expect(titres(vue)).toEqual(['Duo'])
     expect(suiviDeLaCarte(vue)?.bookmark).toBe(10)
+  })
+})
+
+describe('Changement refusé sur une carte', () => {
+  const message = (vue: Vue, rang: number) => carte(vue, rang).find('[role="alert"]')
+
+  async function echouer(vue: Vue) {
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error('réseau'))
+    carte(vue, 1).vm.$emit('status-change', 'pause')
+    await flushPromises()
+  }
+
+  it('le dit sur cette carte seulement, jusqu’au changement suivant', async () => {
+    const vue = await site()
+    await echouer(vue)
+    expect(suiviDeLaCarte(vue, 1)?.state).toBe('reading')
+    expect(message(vue, 1).text()).toBe('Changement non enregistré.')
+    expect(message(vue, 0).exists()).toBe(false)
+
+    let accepter: (reponse: unknown) => void = () => {}
+    vi.mocked(api.patch).mockReturnValueOnce(new Promise((resolve) => (accepter = resolve)))
+    carte(vue, 1).vm.$emit('bookmark-change', 11)
+    await nextTick()
+    expect(message(vue, 1).exists()).toBe(false)
+
+    accepter({ data: {} })
+    await flushPromises()
+    expect(suiviDeLaCarte(vue, 1)?.bookmark).toBe(11)
+    expect(message(vue, 1).exists()).toBe(false)
+  })
+
+  it('le message part aussi avec un changement enregistré dans la fenêtre', async () => {
+    const vue = await site()
+    await echouer(vue)
+    await carte(vue, 1).trigger('click')
+    expect(message(vue, 1).exists()).toBe(true)
+
+    await vue.get('#progress-rate').setValue(8)
+    await pause()
+
+    expect(message(vue, 1).exists()).toBe(false)
+  })
+
+  it('reste affiché quand un second changement, fait avant l’échec du premier, est abandonné', async () => {
+    let refuser: (erreur: Error) => void = () => {}
+    vi.mocked(api.patch).mockReturnValueOnce(new Promise((_, reject) => (refuser = reject)))
+    const vue = await site()
+    carte(vue, 1).vm.$emit('status-change', 'pause')
+    carte(vue, 1).vm.$emit('bookmark-change', 11)
+    refuser(new Error('réseau'))
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledOnce()
+    expect(message(vue, 1).exists()).toBe(true)
+  })
+
+  it('ne passe pas au compte suivant, même si l’échec arrive après la fin de la session', async () => {
+    let refuser: (erreur: Error) => void = () => {}
+    const vue = await site()
+    await echouer(vue)
+    vi.mocked(api.patch).mockReturnValueOnce(new Promise((_, reject) => (refuser = reject)))
+    carte(vue, 0).vm.$emit('status-change', 'pause')
+
+    useAuthStore().clear()
+    refuser(new Error('réseau'))
+    await flushPromises()
+
+    const store = useWebtoonsStore()
+    expect([1, 2].map((id) => store.changementRefuse(id))).toEqual([false, false])
   })
 })
 
