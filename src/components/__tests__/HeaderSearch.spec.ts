@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
 import HeaderSearch from '@/components/HeaderSearch.vue'
 import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
@@ -24,6 +25,7 @@ async function rechercher(webtoons: unknown[]) {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.resetAllMocks()
+  setActivePinia(createPinia())
 })
 
 afterEach(() => {
@@ -141,6 +143,18 @@ describe('HeaderSearch (texte modifié pendant une recherche)', () => {
 
     await effacer(vue)
 
+    expect(demandes[0]!.signal?.aborted).toBe(true)
+  })
+
+  it('retirée de la page (déconnexion), la recherche annule sa demande et n’en lance plus', async () => {
+    const { demandes, vue } = preparer()
+    await taper(vue, 'solo')
+    await vue.get('input').setValue('solo leveling')
+
+    vue.unmount()
+    await vi.advanceTimersByTimeAsync(300)
+
+    expect(demandes).toHaveLength(1)
     expect(demandes[0]!.signal?.aborted).toBe(true)
   })
 })

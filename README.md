@@ -24,7 +24,7 @@ Les droits et la visibilité des webtoons sont contrôlés par l'[API](https://g
 Vue 3 (Composition API, `<script setup>`), TypeScript, Vite, Pinia, Vue Router et axios, sans framework CSS. En production, le site est servi par nginx dans Docker.
 
 - **Appels à l'API** : une instance axios unique ajoute le jeton de connexion et le renouvelle automatiquement quand il expire.
-- **État** : la session est gérée par un store Pinia ; les préférences de recherche (onglet, filtres, tri) sont mémorisées dans le navigateur.
+- **État** : la session est gérée par un store Pinia, et les webtoons affichés par un autre, commun à la liste et à la recherche rapide ; les préférences de recherche (onglet, filtres, tri) sont mémorisées dans le navigateur.
 - **Une image pour tous les environnements** : l'adresse de l'API est lue au démarrage du conteneur, pas à la construction, si bien que l'image recettée est celle qui part en production.
 - **Mises à jour** : un onglet resté ouvert pendant une mise en production, qui ne trouve plus les fichiers de l'ancienne version, se recharge de lui-même sur la nouvelle.
 

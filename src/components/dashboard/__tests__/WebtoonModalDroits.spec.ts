@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useWebtoonsStore } from '@/stores/webtoons'
 import { saveProgress } from '@/composables/dashboard/useWebtoonProgress'
 import WebtoonModal from '@/components/dashboard/WebtoonModal.vue'
 import WebtoonCoverUploader from '@/components/modal/WebtoonCoverUploader.vue'
@@ -461,13 +462,14 @@ describe('WebtoonModal (email non validé : les commandes de modification mènen
   it('le suivi se change sans email validé : il est enregistré sans modifier le webtoon, sans erreur', async () => {
     vi.mocked(saveProgress).mockResolvedValue(undefined)
     const vue = sansEmailValide()
+    useWebtoonsStore().ajouter(webtoon({ userProgress: undefined }))
 
     await enregistrerLeSuivi(vue)
 
     expect(saveProgress).toHaveBeenCalledOnce()
     expect(api.patch).not.toHaveBeenCalled()
     expect(vue.find('.error-alert').exists()).toBe(false)
-    expect(vue.emitted('saved')).toHaveLength(1)
+    expect(useWebtoonsStore().lire(1)?.userProgress).toMatchObject({ id: 3 })
     expect(router.push).not.toHaveBeenCalled()
   })
 

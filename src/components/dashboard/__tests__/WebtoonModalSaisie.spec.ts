@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { defineComponent, h, ref } from 'vue'
+import { computed, defineComponent, h, ref } from 'vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useWebtoonsStore } from '@/stores/webtoons'
 import WebtoonModal from '@/components/dashboard/WebtoonModal.vue'
 import WebtoonCoverUploader from '@/components/modal/WebtoonCoverUploader.vue'
 import type { Webtoon } from '@/types'
@@ -39,7 +40,7 @@ function webtoon(champs: Partial<Webtoon> = {}): Webtoon {
   } as Webtoon
 }
 
-// Comme la page : elle rend à la fenêtre le webtoon qu'elle vient de recevoir
+// Comme la page : la fenêtre affiche l'exemplaire du store
 function afficher(contenu: Webtoon | null, utilisateur = CREATEUR) {
   useAuthStore().setUser({
     id: utilisateur,
@@ -47,15 +48,16 @@ function afficher(contenu: Webtoon | null, utilisateur = CREATEUR) {
     roles: ['ROLE_USER'],
     verified: true,
   })
-  const affiche = ref(contenu)
+  const webtoons = useWebtoonsStore()
+  const affiche = ref<number>()
   const recevoir = (recu: Webtoon) => {
-    affiche.value = recu
+    webtoons.ajouter(recu)
+    affiche.value = recu.id
   }
+  if (contenu) recevoir(contenu)
+  const lu = computed(() => (affiche.value === undefined ? null : webtoons.lire(affiche.value)))
   const page = mount(
-    defineComponent(
-      () => () =>
-        h(WebtoonModal, { webtoon: affiche.value, onSaved: recevoir, onCreated: recevoir }),
-    ),
+    defineComponent(() => () => h(WebtoonModal, { webtoon: lu.value, onCreated: recevoir })),
   )
   return page.getComponent(WebtoonModal)
 }
@@ -517,7 +519,8 @@ describe('WebtoonModal (webtoon existant : envois directs et retour de la page)'
 
     await ajouterUnTitreAlternatif(vue, 'Na honja')
     await flushPromises()
-    const [enregistre] = vue.emitted('saved')![0] as [Webtoon]
+    const enregistre = useWebtoonsStore().lire(1)!
+    expect(enregistre.secondaryTitles).toHaveLength(1)
 
     await champTitre(vue).setValue('Solo Leveling')
     await chapitre(vue).setValue(6)
@@ -624,7 +627,7 @@ describe('WebtoonModal (arrêt du suivi d’un webtoon dépublié)', () => {
     await flushPromises()
     await pause()
 
-    expect(vue.emitted('deleted')).toEqual([[1]])
+    expect(useWebtoonsStore().lire(1)).toBeUndefined()
     expect(vue.emitted('close')).toHaveLength(1)
     expect(api.get).not.toHaveBeenCalled()
     expect(api.post).not.toHaveBeenCalled()
