@@ -21,6 +21,10 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  changementRefuse: {
+    type: Boolean,
+    default: false,
+  },
 })
 const emit = defineEmits(['status-change', 'bookmark-change'])
 
@@ -163,6 +167,9 @@ const saveBookmarkInput = () => {
     </div>
 
     <div class="info">
+      <p v-if="changementRefuse" class="error-alert changement-refuse" role="alert">
+        Changement non enregistré.
+      </p>
       <div class="title-row">
         <h3 class="title" :title="webtoon.title.title">
           {{ webtoon.title.title }}
@@ -321,6 +328,12 @@ const saveBookmarkInput = () => {
 
 .info {
   margin-top: 10px;
+}
+
+.changement-refuse {
+  margin: 0 0 8px;
+  padding: 6px;
+  font-size: 0.75rem;
 }
 
 .title-row {

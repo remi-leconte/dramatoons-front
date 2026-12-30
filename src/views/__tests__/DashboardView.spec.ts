@@ -205,6 +205,7 @@ describe('DashboardView (choix changé pendant un chargement)', () => {
       expect(demandes[0]!.signal?.aborted).toBe(true)
       expect(demandes[1]!.params.get(cle)).toBe(valeur)
       expect(vue.find('.loader-infinite').exists()).toBe(true)
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
 
       demandes[1]!.repondre(page(2, 'Nouveau'))
       demandes[0]!.repondre(page(1, 'Ancien'))
@@ -264,7 +265,21 @@ describe('DashboardView (choix changé pendant un chargement)', () => {
     expect(demandes[1]!.signal?.aborted).toBe(false)
   })
 
-  it('un vrai échec de la suite garde les webtoons affichés et arrête le défilement, jusqu’au choix suivant', async () => {
+  const message = (vue: Vue) => vue.find('[role="alert"] span')
+  const reessayer = (vue: Vue) => vue.get('[role="alert"] button').trigger('click')
+
+  it('un échec de la suite garde les webtoons et le dit ; seul « Réessayer » reprend, à la même adresse', async () => {
+    let defilement: (entrees: { isIntersecting: boolean }[]) => void = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(rappel: typeof defilement) {
+          defilement = rappel
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
     const demandes = demander()
     const vue = await afficher()
     demandes[0]!.repondre(page(1, 'Solo', '/webtoons?page=2'))
@@ -272,14 +287,99 @@ describe('DashboardView (choix changé pendant un chargement)', () => {
 
     demandes[1]!.echouer(new Error('panne'))
     await flushPromises()
+    defilement([{ isIntersecting: true }])
+    await flushPromises()
 
     expect(titres(vue)).toEqual(['Solo'])
+    expect(message(vue).text()).toBe("La suite de la liste n'a pas pu être chargée.")
+    expect(vue.find('.end-message').exists()).toBe(false)
     expect(vue.find('.loader-infinite').exists()).toBe(false)
     expect(demandes).toHaveLength(2)
 
+    await reessayer(vue)
+    expect(message(vue).exists()).toBe(false)
+    expect(demandes).toHaveLength(3)
+    expect(demandes[2]!.url).toBe('/webtoons?page=2')
+    demandes[2]!.repondre(page(2, 'Duo'))
+    await flushPromises()
+
+    expect(titres(vue)).toEqual(['Solo', 'Duo'])
+    expect(vue.get('.end-message').text()).toBe('Fin.')
+  })
+
+  it('un nouveau choix après un échec retire le message et charge la liste', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.echouer(new Error('panne'))
+    await flushPromises()
+
     barre(vue).$emit('cycleStatus', 'pause')
     await flushPromises()
-    expect(demandes).toHaveLength(3)
+
+    expect(demandes).toHaveLength(2)
+    expect(message(vue).exists()).toBe(false)
+  })
+
+  it('un échec du premier chargement le dit dans chaque onglet, à la place de la liste vide, et « Réessayer » garde les filtres et le tri', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.echouer(new Error('panne'))
+    await flushPromises()
+    expect(message(vue).text()).toBe("Votre bibliothèque n'a pas pu être chargée.")
+    expect(vue.find('.empty-library').exists()).toBe(false)
+
+    vue.getComponent(DashboardHeader).vm.$emit('selectTab', 'catalogue')
+    barre(vue).$emit('cycleStatus', 'pause')
+    barre(vue).$emit('toggleSort', 'title', 'asc')
+    await flushPromises()
+    demandes[demandes.length - 1]!.echouer(new Error('panne'))
+    await flushPromises()
+    expect(message(vue).text()).toBe("Le catalogue n'a pas pu être chargé.")
+    expect(vue.find('.empty-library').exists()).toBe(false)
+
+    const refusee = demandes[demandes.length - 1]!.url
+    const nombre = demandes.length
+    await reessayer(vue)
+    expect(demandes).toHaveLength(nombre + 1)
+    expect(demandes[demandes.length - 1]!.url).toBe(refusee)
+    demandes[demandes.length - 1]!.repondre(page(1, 'Solo'))
+    await flushPromises()
+
+    expect(titres(vue)).toEqual(['Solo'])
+    expect(message(vue).exists()).toBe(false)
+  })
+
+  it('un webtoon créé après un premier chargement en échec n’apparaît qu’une fois après « Réessayer »', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.echouer(new Error('panne'))
+    await flushPromises()
+    await vue.get('.btn-create').trigger('click')
+    vue.getComponent(WebtoonModal).vm.$emit('created', webtoon(1, 'Neuf'))
+    await flushPromises()
+    expect(titres(vue)).toEqual(['Neuf'])
+    expect(message(vue).text()).toBe("Votre bibliothèque n'a pas pu être chargée.")
+
+    await reessayer(vue)
+    demandes[1]!.repondre(page(1, 'Neuf'))
+    await flushPromises()
+
+    expect(titres(vue)).toEqual(['Neuf'])
+  })
+
+  it('une liste réellement vide garde son message, sans échec', async () => {
+    const demandes = demander()
+    const vue = await afficher()
+    demandes[0]!.repondre({ member: [] })
+    await flushPromises()
+    expect(vue.get('.empty-library').text()).toContain('Votre bibliothèque est vide')
+
+    vue.getComponent(DashboardHeader).vm.$emit('selectTab', 'catalogue')
+    await flushPromises()
+    demandes[1]!.repondre({ member: [] })
+    await flushPromises()
+    expect(vue.get('.empty-library').text()).toBe('Aucun résultat pour votre recherche.')
+    expect(message(vue).exists()).toBe(false)
   })
 
   it('quitter la page annule la demande en cours', async () => {

@@ -18,6 +18,7 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const resultIds = ref<number[]>([])
 const results = computed(() => webtoons.lireListe(resultIds.value))
 const loading = ref(false)
+const echec = ref(false)
 const isOpen = ref(false)
 const searchContainer = ref<HTMLElement | null>(null)
 
@@ -27,6 +28,7 @@ let demande = new AbortController()
 const handleInput = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
   demande.abort()
+  echec.value = false
 
   if (!searchInput.value.trim()) {
     resultIds.value = []
@@ -53,7 +55,10 @@ const handleInput = () => {
       resultIds.value = echange.recevoirListe(data.member)
     } catch (error) {
       signalerErreur(error)
-      if (!signal.aborted) resultIds.value = []
+      if (!signal.aborted) {
+        resultIds.value = []
+        echec.value = true
+      }
     } finally {
       if (!signal.aborted) loading.value = false
     }
@@ -67,6 +72,7 @@ const clearSearch = () => {
   resultIds.value = []
   isOpen.value = false
   loading.value = false
+  echec.value = false
 }
 
 const selectItem = (webtoon: Webtoon) => {
@@ -95,8 +101,9 @@ const getFrenchState = (state?: ProgressState | null): string => {
   }
 }
 
+// Le chemin du clic, car « Réessayer » a déjà quitté la page quand cette fonction s'exécute
 const handleClickOutside = (event: MouseEvent) => {
-  if (searchContainer.value && !searchContainer.value.contains(event.target as Node)) {
+  if (searchContainer.value && !event.composedPath().includes(searchContainer.value)) {
     isOpen.value = false
   }
 }
@@ -152,6 +159,11 @@ onUnmounted(() => {
         <div v-if="loading" class="search-state-message">
           <span class="pulse-loader"></span>
           Recherche en cours...
+        </div>
+
+        <div v-else-if="echec" class="error-alert echec-recherche" role="alert">
+          <span>La recherche n'a pas pu aboutir.</span>
+          <button type="button" class="btn-secondary" @click="handleInput">Réessayer</button>
         </div>
 
         <div v-else-if="results.length === 0" class="search-state-message">
@@ -287,6 +299,15 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.echec-recherche {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 8px;
 }
 
 .pulse-loader {

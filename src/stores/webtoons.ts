@@ -15,6 +15,8 @@ export const useWebtoonsStore = defineStore('webtoons', () => {
 
   const exemplaires = ref(new Map<number, Webtoon>())
   const files = markRaw(new Map<number, FileDEnregistrement>())
+  // Ids des webtoons dont le dernier changement fait sur la vignette a échoué
+  const changementsRefuses = ref(new Set<number>())
   const derniersEnregistrements = new Map<number, number>()
   let nombreDEnregistrements = 0
   let session = 0
@@ -23,6 +25,9 @@ export const useWebtoonsStore = defineStore('webtoons', () => {
 
   const lireListe = (ids: number[]): Webtoon[] =>
     ids.map(lire).filter((webtoon) => webtoon !== undefined)
+
+  const changementRefuse = (id?: number): boolean =>
+    id !== undefined && changementsRefuses.value.has(id)
 
   const ranger = (webtoon: Webtoon) => {
     if (webtoon.id !== undefined) exemplaires.value.set(webtoon.id, webtoon)
@@ -70,6 +75,7 @@ export const useWebtoonsStore = defineStore('webtoons', () => {
 
       accepterSuivi: siSessionEnCours((id: number, suivi: Progress) => {
         noterEnregistrement(id)
+        changementsRefuses.value.delete(id)
         const webtoon = lire(id)
         if (!webtoon) return
 
@@ -85,6 +91,14 @@ export const useWebtoonsStore = defineStore('webtoons', () => {
       }),
 
       noterEnregistrement: siSessionEnCours(noterEnregistrement),
+
+      noterRefus: siSessionEnCours((id: number) => {
+        changementsRefuses.value.add(id)
+      }),
+
+      oublierRefus: siSessionEnCours((id: number) => {
+        changementsRefuses.value.delete(id)
+      }),
 
       /** Webtoon relu en entier, sauf le suivi, que seul accepterSuivi() change */
       remplacer: siSessionEnCours((recu: Webtoon) => {
@@ -112,10 +126,11 @@ export const useWebtoonsStore = defineStore('webtoons', () => {
       session += 1
       exemplaires.value.clear()
       files.clear()
+      changementsRefuses.value.clear()
       derniersEnregistrements.clear()
     },
     { flush: 'sync' },
   )
 
-  return { exemplaires, files, lire, lireListe, ajouter, commencerEchange }
+  return { exemplaires, files, lire, lireListe, changementRefuse, ajouter, commencerEchange }
 })
