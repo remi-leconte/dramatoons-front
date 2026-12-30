@@ -345,6 +345,26 @@ describe('WebtoonModal (bouton « Administrer le webtoon »)', () => {
     expect(router.push).toHaveBeenCalledTimes(1)
   })
 
+  it('attend aussi l’enregistrement qui suit celui en cours', async () => {
+    const terminer: (() => void)[] = []
+    vi.mocked(saveProgress).mockImplementation(
+      () => new Promise<void>((resolve) => terminer.push(resolve)),
+    )
+    const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
+
+    await enregistrerLeSuivi(vue)
+    await enregistrerLeSuivi(vue)
+    await boutonAdministrer(vue)!.trigger('click')
+    terminer[0]!()
+    await flushPromises()
+    expect(saveProgress).toHaveBeenCalledTimes(2)
+    expect(router.push).not.toHaveBeenCalled()
+
+    terminer[1]!()
+    await flushPromises()
+    expect(router.push).toHaveBeenCalledTimes(1)
+  })
+
   it('reste sur la fenêtre, avec le message, si l’enregistrement en attente échoue', async () => {
     vi.mocked(saveProgress).mockRejectedValue({ isAxiosError: true, response: { status: 500 } })
     const vue = afficher(webtoon({}), AUTRE, ['ROLE_MODO'])
