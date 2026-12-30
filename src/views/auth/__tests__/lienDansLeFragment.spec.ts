@@ -204,6 +204,8 @@ describe('VerifyView, lien dont les paramètres suivent un « # »', () => {
 })
 
 describe('ResetPasswordView, lien dont le jeton suit un « # »', () => {
+  const LIEN_REFUSE = "Ce lien a expiré ou n'est plus valable."
+
   async function choisir(motDePasse: string) {
     await vue.get('#password').setValue(motDePasse)
     await vue.get('#confirmPassword').setValue(motDePasse)
@@ -217,10 +219,10 @@ describe('ResetPasswordView, lien dont le jeton suit un « # »', () => {
 
     await choisir('nouveau mot de passe')
 
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/reset-password', {
-      token: 'x+y/z=',
-      password: 'nouveau mot de passe',
-    })
+    expect(vi.mocked(api.post).mock.calls).toEqual([
+      ['/users/reset-password/verification', { token: 'x+y/z=' }],
+      ['/users/reset-password', { token: 'x+y/z=', password: 'nouveau mot de passe' }],
+    ])
   })
 
   it("garde le lien dans la barre d'adresse après un refus, pour que la page se recharge", async () => {
@@ -238,29 +240,28 @@ describe('ResetPasswordView, lien dont le jeton suit un « # »', () => {
 
     await choisir('nouveau mot de passe')
 
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/reset-password', {
-      token: 'jeton',
-      password: 'nouveau mot de passe',
-    })
+    expect(vi.mocked(api.post).mock.calls).toEqual([
+      ['/users/reset-password/verification', { token: 'jeton' }],
+      ['/users/reset-password', { token: 'jeton', password: 'nouveau mot de passe' }],
+    ])
   })
 
   it('signale un lien sans jeton', async () => {
     await ouvrir('/reset-password#autre=1')
 
-    expect(vue.text()).toContain('Le jeton de réinitialisation est manquant.')
+    expect(vue.text()).toContain(LIEN_REFUSE)
     expect(vue.find('form').exists()).toBe(false)
   })
 
   it('se sert du nouveau lien collé sur la page d’un lien expiré, sans garder son message', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(refus(400))
     await ouvrir('/reset-password#token=expire')
-    await choisir('nouveau mot de passe')
-    expect(vue.text()).toContain('Une erreur est survenue.')
-    vi.mocked(api.post).mockResolvedValueOnce({ data: null })
+    expect(vue.text()).toContain(LIEN_REFUSE)
+    vi.mocked(api.post).mockResolvedValue({ data: null })
 
     await coller('token=nouveau')
 
-    expect(vue.text()).not.toContain('Une erreur est survenue.')
+    expect(vue.text()).not.toContain(LIEN_REFUSE)
     await choisir('nouveau mot de passe')
     expect(api.post).toHaveBeenLastCalledWith('/users/reset-password', {
       token: 'nouveau',
@@ -268,7 +269,39 @@ describe('ResetPasswordView, lien dont le jeton suit un « # »', () => {
     })
   })
 
+  it('vérifie aussi le lien collé sur la page d’un lien valable', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ data: null })
+    await ouvrir('/reset-password#token=premier')
+    expect(vue.find('form').exists()).toBe(true)
+    vi.mocked(api.post).mockRejectedValueOnce(refus(400))
+
+    await coller('token=expire')
+
+    expect(api.post).toHaveBeenLastCalledWith('/users/reset-password/verification', {
+      token: 'expire',
+    })
+    expect(vue.text()).toContain(LIEN_REFUSE)
+    expect(vue.find('form').exists()).toBe(false)
+  })
+
+  it('ne tient pas compte de la vérification du premier lien, arrivée après le collage du second', async () => {
+    let refuserLePremier = (_erreur: Error) => {}
+    vi.mocked(api.post).mockImplementationOnce(
+      () => new Promise((_, reject) => (refuserLePremier = reject)),
+    )
+    await ouvrir('/reset-password#token=premier')
+    vi.mocked(api.post).mockResolvedValueOnce({ data: null })
+    await coller('token=nouveau')
+
+    refuserLePremier(refus(400))
+    await flushPromises()
+
+    expect(vue.text()).not.toContain(LIEN_REFUSE)
+    expect(vue.find('form').exists()).toBe(true)
+  })
+
   it("efface l'erreur affichée sous le champ quand un nouveau lien est collé", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: null })
     await ouvrir('/reset-password#token=premier')
     await choisir('trop court')
     expect(vue.find('#password-erreur').exists()).toBe(true)
@@ -280,10 +313,11 @@ describe('ResetPasswordView, lien dont le jeton suit un « # »', () => {
 
   it('mène à la connexion quand le premier lien a changé le mot de passe après le collage du second', async () => {
     let accepterLePremier = (_reponse: unknown) => {}
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    await ouvrir('/reset-password#token=premier')
     vi.mocked(api.post).mockImplementationOnce(
       () => new Promise((resolve) => (accepterLePremier = resolve)),
     )
-    await ouvrir('/reset-password#token=premier')
     await choisir('nouveau mot de passe')
     await coller('token=nouveau')
 
@@ -295,17 +329,18 @@ describe('ResetPasswordView, lien dont le jeton suit un « # »', () => {
 
   it("n'affiche pas sur le nouveau lien le refus du premier, arrivé après son collage", async () => {
     let refuserLePremier = (_erreur: Error) => {}
+    vi.mocked(api.post).mockResolvedValue({ data: null })
+    await ouvrir('/reset-password#token=premier')
     vi.mocked(api.post).mockImplementationOnce(
       () => new Promise((_, reject) => (refuserLePremier = reject)),
     )
-    await ouvrir('/reset-password#token=premier')
     await choisir('nouveau mot de passe')
     await coller('token=nouveau')
 
     refuserLePremier(refus(400))
     await flushPromises()
 
-    expect(vue.text()).not.toContain('Une erreur est survenue.')
+    expect(vue.text()).not.toContain(LIEN_REFUSE)
     expect(vue.get('button[type=submit]').attributes('disabled')).toBeUndefined()
   })
 })
