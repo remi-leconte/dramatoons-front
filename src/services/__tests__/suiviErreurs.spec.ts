@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import { AxiosError, type AxiosResponse } from 'axios'
+import { AxiosError, CanceledError, type AxiosResponse } from 'axios'
 import {
   captureException,
   createTransport,
@@ -175,6 +175,7 @@ describe('suivi des erreurs (échecs attendus)', () => {
     ["500, que l'API signale elle-même", () => refus(500)],
     ['502', () => refus(502)],
     ['absence de réponse', sansReponse],
+    ['demande annulée par la page', () => new CanceledError()],
   ])("n'envoie pas : %s, attrapé par la page ou non", async (_, erreur) => {
     await demarrer()
 

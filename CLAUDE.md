@@ -69,11 +69,12 @@ docker compose exec front npm run test:unit   # tests Vitest en mode watch
 - Les relations s'envoient en IRI : `webtoon: '/webtoons/12'`.
 - Les collections sont en JSON-LD, sans préfixe `hydra:` (défaut d'API Platform depuis la version 4) : `member`, `totalItems`, `view`.
 - `GET /webtoons` exige `mode`, sinon la réponse est vide ; son tri se demande par `sortBy` et `sortOrder` (pas `order[…]`). `GET /users` utilise `order[…]`.
+- Quand le choix change (onglet, filtre, tri, texte…), la demande de liste en cours est annulée (`AbortController`, `signal` passé à axios), et ne modifie plus rien, ni la liste ni l'indicateur de chargement, même par son échec. Changer de page ou charger la suite attend au contraire la fin du chargement, car la page demandée dépend de la liste reçue.
 - Une couverture s'affiche via `coverUrl()`, qui ajoute `?t=<updated>` contre le cache. Un webtoon sans couverture a `image` à `null` ou absent (l'API omet les champs `null`, sauf dans `/webtoon_users`) : chaque endroit affiche alors son visuel de remplacement, sans requête, et aussi si l'image ne se charge pas (`@error`).
 
 ## Tests
 Vitest (`vitest.config.ts` reprend la configuration de Vite, donc l'alias `@/`), dans un faux navigateur (`jsdom`).
-- Un fichier `*.spec.ts` dans un dossier `__tests__/` à côté du code testé. Seuls ces dossiers sont lus par `tsconfig.vitest.json` et les règles Vitest d'ESLint ; `tsconfig.app.json` les exclut. Descriptions (`describe`, `it`) en français.
+- Un fichier `*.spec.ts` dans un dossier `__tests__/` à côté du code testé. Seuls ces dossiers sont lus par `tsconfig.vitest.json` et les règles Vitest d'ESLint ; `tsconfig.app.json` les exclut. Descriptions (`describe`, `it`) en français. Une aide commune à plusieurs tests va dans `src/__tests__/` (par exemple `demandesEnAttente()`, pour rendre les réponses de l'API dans l'ordre choisi par le test).
 - Les tests ne contactent jamais l'API : hors de `services/__tests__/api.spec.ts` et `api.session.spec.ts` (session refusée), qui passent un faux `adapter` à axios, `vi.mock('@/services/api', …)` la remplace par des `vi.fn<…>()` typées (exigé par oxlint), dont on vérifie les appels. Les droits et la visibilité restent testés côté API.
 - Un store Pinia s'utilise après `setActivePinia(createPinia())` dans `beforeEach` ; `window.confirm` se remplace par `vi.stubGlobal('confirm', …)`.
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import api from '@/services/api'
 import HeaderSearch from '@/components/HeaderSearch.vue'
+import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -69,5 +70,77 @@ describe('HeaderSearch (recherche du bandeau)', () => {
     expect(vue.get('img.result-cover').attributes('src')).toBe(
       'https://api.test/upload/cover/nouvelle.jpg',
     )
+  })
+})
+
+describe('HeaderSearch (texte modifié pendant une recherche)', () => {
+  const resultat = (id: number, titre: string) => ({ member: [{ id, title: { title: titre } }] })
+
+  async function taper(vue: ReturnType<typeof mount>, texte: string) {
+    await vue.get('input').setValue(texte)
+    await vi.advanceTimersByTimeAsync(300)
+  }
+
+  function preparer() {
+    const { demandes, get } = demandesEnAttente()
+    vi.mocked(api.get).mockImplementation(get)
+    return { demandes, vue: mount(HeaderSearch) }
+  }
+
+  it('n’affiche que les résultats du dernier texte, même si les premiers arrivent après', async () => {
+    const { demandes, vue } = preparer()
+    await taper(vue, 'solo')
+    await taper(vue, 'solo leveling')
+
+    expect(demandes.map(({ params }) => params.get('title'))).toEqual(['solo', 'solo leveling'])
+    expect(demandes[0]!.signal?.aborted).toBe(true)
+
+    demandes[1]!.repondre(resultat(2, 'Solo Leveling'))
+    demandes[0]!.repondre(resultat(1, 'Solo'))
+    await flushPromises()
+
+    expect(vue.findAll('.result-title').map((titre) => titre.text())).toEqual(['Solo Leveling'])
+  })
+
+  it('garde « Recherche en cours... » dès la frappe, sans montrer les résultats du texte précédent', async () => {
+    const { demandes, vue } = preparer()
+    await taper(vue, 'solo')
+
+    await vue.get('input').setValue('solo leveling')
+    demandes[0]!.repondre(resultat(1, 'Solo'))
+    await flushPromises()
+    expect(vue.text()).toContain('Recherche en cours...')
+
+    await vi.advanceTimersByTimeAsync(300)
+    expect(vue.text()).toContain('Recherche en cours...')
+    expect(vue.find('.result-title').exists()).toBe(false)
+  })
+
+  it('un vrai échec retire les résultats du texte précédent et « Recherche en cours... »', async () => {
+    const { demandes, vue } = preparer()
+    await taper(vue, 'solo')
+    demandes[0]!.repondre(resultat(1, 'Solo'))
+    await flushPromises()
+    await taper(vue, 'solo leveling')
+
+    demandes[1]!.echouer(new Error('panne'))
+    await flushPromises()
+
+    expect(vue.get('.search-results-dropdown').text()).toBe('Aucun résultat pour « solo leveling »')
+  })
+
+  it.each([
+    [
+      'le bouton « Effacer »',
+      (vue: ReturnType<typeof mount>) => vue.get('.clear-btn').trigger('click'),
+    ],
+    ['le clavier', (vue: ReturnType<typeof mount>) => vue.get('input').setValue('')],
+  ])('un texte effacé par %s annule la recherche en cours', async (_, effacer) => {
+    const { demandes, vue } = preparer()
+    await taper(vue, 'solo')
+
+    await effacer(vue)
+
+    expect(demandes[0]!.signal?.aborted).toBe(true)
   })
 })

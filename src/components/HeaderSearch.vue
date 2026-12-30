@@ -18,9 +18,11 @@ const isOpen = ref(false)
 const searchContainer = ref<HTMLElement | null>(null)
 
 let debounceTimeout: ReturnType<typeof setTimeout> | null = null
+let demande = new AbortController()
 
 const handleInput = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
+  demande.abort()
 
   if (!searchInput.value.trim()) {
     results.value = []
@@ -33,25 +35,29 @@ const handleInput = () => {
   isOpen.value = true
 
   debounceTimeout = setTimeout(async () => {
+    demande = new AbortController()
+    const { signal } = demande
     try {
       const { data } = await api.get<HydraCollection<Webtoon>>('/webtoons', {
         params: {
           title: searchInput.value.trim(),
           mode: 'search',
         },
+        signal,
       })
       results.value = data.member
     } catch (error) {
       signalerErreur(error)
-      results.value = []
+      if (!signal.aborted) results.value = []
     } finally {
-      loading.value = false
+      if (!signal.aborted) loading.value = false
     }
   }, 300)
 }
 
 const clearSearch = () => {
   if (debounceTimeout) clearTimeout(debounceTimeout)
+  demande.abort()
   searchInput.value = ''
   results.value = []
   isOpen.value = false

@@ -33,7 +33,6 @@ const {
   toggleSort,
   toggleFilterVisibility,
   buildQueryUrl,
-  initPreferences,
 } = useWebtoonSearch()
 
 const { changeStatus, changeBookmark } = useWebtoonProgress()
@@ -44,25 +43,31 @@ const nextPageUrl = ref<string | null>('/webtoons')
 const observerTarget = ref<HTMLElement | null>(null)
 const selectedWebtoon = ref<Webtoon | null>(null)
 const isModalOpen = ref(false)
-const isInitializing = ref(true)
+let demande = new AbortController()
 
 const fetchWebtoons = async () => {
   if (loading.value || !nextPageUrl.value) return
   loading.value = true
+  const { signal } = demande
   try {
-    const { data } = await api.get<HydraCollection<Webtoon>>(nextPageUrl.value)
+    const { data } = await api.get<HydraCollection<Webtoon>>(nextPageUrl.value, { signal })
     webtoons.value.push(...data.member)
     nextPageUrl.value = data.view?.next ?? null
   } catch (error) {
     signalerErreur(error)
-    nextPageUrl.value = null
+    if (!signal.aborted) nextPageUrl.value = null
   } finally {
-    loading.value = false
-    checkAndLoadMore()
+    if (!signal.aborted) {
+      loading.value = false
+      checkAndLoadMore()
+    }
   }
 }
 
 const resetAndFetchWebtoons = async () => {
+  demande.abort()
+  demande = new AbortController()
+  loading.value = false
   webtoons.value = []
   nextPageUrl.value = buildQueryUrl()
   await fetchWebtoons()
@@ -126,10 +131,7 @@ const focusSearchInput = () => {
 
 watch(
   [title, includedStatuses, excludedStatuses, sortBy, sortOrder],
-  async () => {
-    if (isInitializing.value) return
-    await resetAndFetchWebtoons()
-  },
+  () => resetAndFetchWebtoons(),
   { deep: true },
 )
 
@@ -143,14 +145,8 @@ watch(
 
 let observer: IntersectionObserver | null = null
 
-onMounted(async () => {
-  isInitializing.value = true
-  initPreferences()
-
-  const queryTitle = route.query.title
-  title.value = (Array.isArray(queryTitle) ? queryTitle[0] : queryTitle) || ''
+onMounted(() => {
   resetAndFetchWebtoons()
-  isInitializing.value = false
 
   observer = new IntersectionObserver(
     ([entry]) => {
