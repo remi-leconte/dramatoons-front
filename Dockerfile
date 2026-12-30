@@ -1,4 +1,4 @@
-FROM node:24.18.0-alpine3.24 AS base
+FROM node:24.24.0-alpine3.24 AS base
 
 WORKDIR /app
 
@@ -25,7 +25,7 @@ COPY . .
 ARG APP_VERSION=dev
 RUN npm run build
 
-FROM nginx:1.31.3-alpine3.24 AS prod
+FROM nginx:1.31.11-alpine3.24 AS prod
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
