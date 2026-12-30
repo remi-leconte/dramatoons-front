@@ -171,6 +171,21 @@ describe('WebtoonModal (saisie pendant un enregistrement)', () => {
     ])
   })
 
+  it('à la création, le champ du titre reste ouvert si le lecteur reprend sa frappe après Entrée', async () => {
+    const creation = retenir()
+    repondreAuxCreations({ '/webtoons': creation.promesse })
+    const vue = afficher(null)
+
+    await champTitre(vue).setValue('Solo')
+    await champTitre(vue).trigger('keyup.enter')
+    await pause()
+    await champTitre(vue).setValue('Solo Lev')
+    creation.repondre(cree())
+    await flushPromises()
+
+    expect(champTitre(vue).element.value).toBe('Solo Lev')
+  })
+
   it('sur un webtoon existant, garde le titre tapé et l’enregistre après l’enregistrement en cours', async () => {
     const enCours = retenir()
     vi.mocked(api.patch).mockImplementation((adresse) =>
@@ -247,99 +262,43 @@ describe('WebtoonModal (saisie pendant un enregistrement)', () => {
     expect(appels('patch', '/webtoon_users/30')[0]?.[1]).toMatchObject({ bookmark: 6 })
   })
 
-  it('un titre alternatif validé et une couverture choisie pendant la création partent après elle, une fois', async () => {
+  it('pendant la création, les boutons du titre alternatif et de la couverture sont grisés, puis se réactivent', async () => {
     const creation = retenir()
     repondreAuxCreations({ '/webtoons': creation.promesse })
     const vue = afficher(null)
+    const choixDuFichier = vi.spyOn(HTMLInputElement.prototype, 'click')
 
+    await ajouterUnTitreAlternatif(vue, 'Déjà ajouté')
     await champTitre(vue).setValue('Solo')
     await pause()
-    await ajouterUnTitreAlternatif(vue, 'Na honja')
+    await taperUnTitreAlternatif(vue, 'Na honja')
+    const ajouter = () => vue.get<HTMLButtonElement>('[title="Ajouter"]')
+    const supprimer = () => vue.get<HTMLButtonElement>('.btn-delete-chip')
+    expect(ajouter().element.disabled).toBe(true)
+    expect(supprimer().element.disabled).toBe(true)
+    expect(vue.get('.image-container').classes()).toContain('is-disabled')
+
     await vue.get('.chip-input').trigger('keyup.enter')
-    await choisirUneCouverture(vue, 'premiere.jpg')
-    await choisirUneCouverture(vue, 'seconde.jpg')
-    expect(api.post).toHaveBeenCalledTimes(1)
-
-    creation.repondre(cree())
-    await flushPromises()
-
-    expect(appels('post', '/webtoon_titles')).toEqual([
-      ['/webtoon_titles', { title: 'Na honja', webtoon: '/webtoons/1' }],
-    ])
-    expect(vue.text()).toContain('Na honja')
-    expect(vue.find('.chip-input').exists()).toBe(false)
-    expect(couverturesEnvoyees()).toEqual(['seconde.jpg'])
-  })
-
-  it('un titre alternatif validé pendant la création puis changé attend une nouvelle validation', async () => {
-    const creation = retenir()
-    repondreAuxCreations({ '/webtoons': creation.promesse })
-    const vue = afficher(null)
-
-    await champTitre(vue).setValue('Solo')
-    await pause()
-    await ajouterUnTitreAlternatif(vue, 'Na honja')
-    await vue.get('.chip-input').setValue('Na hon')
-    creation.repondre(cree())
-    await flushPromises()
-
-    expect(appels('post', '/webtoon_titles')).toHaveLength(0)
-    expect(vue.get<HTMLInputElement>('.chip-input').element.value).toBe('Na hon')
-  })
-
-  it('un titre alternatif validé, corrigé puis validé de nouveau pendant la création part une fois, corrigé', async () => {
-    const creation = retenir()
-    repondreAuxCreations({ '/webtoons': creation.promesse })
-    const vue = afficher(null)
-
-    await champTitre(vue).setValue('Solo')
-    await pause()
-    await ajouterUnTitreAlternatif(vue, 'Na hnoja')
-    await vue.get('.chip-input').setValue('Na honja')
-    await vue.get('.chip-input').trigger('keyup.enter')
-    creation.repondre(cree())
-    await flushPromises()
-
-    expect(appels('post', '/webtoon_titles')).toEqual([
-      ['/webtoon_titles', { title: 'Na honja', webtoon: '/webtoons/1' }],
-    ])
-    expect(vue.find('.chip-input').exists()).toBe(false)
-  })
-
-  it('un titre alternatif validé pendant la création et refusé reste dans son champ, avec le message', async () => {
-    const creation = retenir()
-    const titre = retenir()
-    repondreAuxCreations({ '/webtoons': creation.promesse, '/webtoon_titles': titre.promesse })
-    const vue = afficher(null)
-
-    await champTitre(vue).setValue('Solo')
-    await pause()
-    await ajouterUnTitreAlternatif(vue, 'Na honja')
-    creation.repondre(cree())
-    await flushPromises()
-    titre.echouer()
-    await flushPromises()
-
+    await vue.get('.image-container').trigger('click')
     expect(vue.get<HTMLInputElement>('.chip-input').element.value).toBe('Na honja')
-    expect(vue.get('.error-alert').text()).toBe("Erreur lors de l'ajout du titre secondaire.")
-  })
+    expect(choixDuFichier).not.toHaveBeenCalled()
 
-  it('un titre alternatif retiré pendant la création est supprimé', async () => {
-    const creation = retenir()
-    repondreAuxCreations({ '/webtoons': creation.promesse })
-    const vue = afficher(null)
-
-    await ajouterUnTitreAlternatif(vue, 'Erreur')
-    await ajouterUnTitreAlternatif(vue, 'Na honja')
-    await champTitre(vue).setValue('Solo')
-    await pause()
-    await vue.get('.btn-delete-chip').trigger('click')
     creation.repondre(cree())
     await flushPromises()
+    expect(appels('post', '/webtoon_titles')).toHaveLength(1)
+    expect(vue.get<HTMLInputElement>('.chip-input').element.value).toBe('Na honja')
+    expect(ajouter().element.disabled).toBe(false)
+    expect(supprimer().element.disabled).toBe(false)
+    expect(vue.get('.image-container').classes()).not.toContain('is-disabled')
 
-    expect(vi.mocked(api.delete).mock.calls.map(([url]) => url)).toEqual(['/webtoon_titles/21'])
-    expect(vue.text()).not.toContain('Erreur')
-    expect(vue.text()).toContain('Na honja')
+    await vue.get('.image-container').trigger('click')
+    expect(choixDuFichier).toHaveBeenCalledTimes(1)
+    await ajouter().trigger('click')
+    await flushPromises()
+    expect(appels('post', '/webtoon_titles').slice(-1)).toEqual([
+      ['/webtoon_titles', { title: 'Na honja', webtoon: '/webtoons/1' }],
+    ])
+    choixDuFichier.mockRestore()
   })
 
   it('après une création en échec, rien ne repart sans un nouveau changement', async () => {
@@ -424,25 +383,21 @@ describe('WebtoonModal (webtoon existant : envois directs et retour de la page)'
     expect(vue.text()).toContain('Na honja')
   })
 
-  it('un second titre alternatif validé pendant l’envoi du premier part après lui', async () => {
+  it('pendant l’envoi d’un titre alternatif, son bouton est grisé et la frappe suivante est gardée', async () => {
     const premier = retenir()
     const vue = afficher(webtoon())
     vi.mocked(api.post).mockReturnValueOnce(premier.promesse as never)
 
     await ajouterUnTitreAlternatif(vue, 'Un')
-    await vue.get('.chip-input').trigger('keyup.enter')
     await vue.get('.chip-input').setValue('Deux')
     await vue.get('.chip-input').trigger('keyup.enter')
+    expect(vue.get<HTMLButtonElement>('[title="Ajouter"]').element.disabled).toBe(true)
     premier.repondre({ id: 40, title: 'Un' })
     await flushPromises()
 
-    const envois = appels('post', '/webtoon_titles').map(
-      ([, corps]) => (corps as { title: string }).title,
-    )
-    expect(envois).toEqual(['Un', 'Deux'])
-    expect(vue.find('.chip-input').exists()).toBe(false)
-    expect(vue.text()).toContain('Un')
-    expect(vue.text()).toContain('Deux')
+    expect(appels('post', '/webtoon_titles')).toHaveLength(1)
+    expect(vue.get<HTMLInputElement>('.chip-input').element.value).toBe('Deux')
+    expect(vue.get<HTMLButtonElement>('[title="Ajouter"]').element.disabled).toBe(false)
   })
 
   it('une couverture part aussitôt et efface l’erreur précédente', async () => {
@@ -593,6 +548,24 @@ describe('WebtoonModal (création sans titre)', () => {
     expect(vue.text()).toContain('Na honja')
     expect(appels('post', '/webtoon_titles')).toEqual([
       ['/webtoon_titles', { title: 'Na honja', webtoon: '/webtoons/1' }],
+    ])
+  })
+
+  it('un titre alternatif retiré avant le titre n’est pas enregistré, les autres le sont', async () => {
+    const vue = afficher(null)
+
+    await ajouterUnTitreAlternatif(vue, 'Un')
+    await ajouterUnTitreAlternatif(vue, 'Deux')
+    await vue.get('.btn-delete-chip').trigger('click')
+    expect(vue.findAll('.btn-delete-chip')).toHaveLength(1)
+    expect(vue.text()).toContain('Deux')
+
+    await champTitre(vue).setValue('Solo')
+    await pause()
+
+    expect(api.delete).not.toHaveBeenCalled()
+    expect(appels('post', '/webtoon_titles')).toEqual([
+      ['/webtoon_titles', { title: 'Deux', webtoon: '/webtoons/1' }],
     ])
   })
 

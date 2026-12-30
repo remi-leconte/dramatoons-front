@@ -4,6 +4,7 @@ import { ref, watch, computed, type PropType } from 'vue'
 const props = defineProps({
   imageUrl: { type: String as PropType<string | null>, default: null },
   isEditable: { type: Boolean, default: false },
+  disabled: { type: Boolean, default: false },
   title: { type: String, default: '' },
 })
 
@@ -30,7 +31,7 @@ const currentImageUrl = computed(() => {
 })
 
 const handleClick = () => {
-  if (props.isEditable && fileInputRef.value) {
+  if (props.isEditable && !props.disabled && fileInputRef.value) {
     fileInputRef.value.click()
   }
 }
@@ -53,7 +54,11 @@ const handleFileChange = (event: Event) => {
 
 <template>
   <div class="modal-left">
-    <div class="image-container" :class="{ 'is-clickable': isEditable }" @click="handleClick">
+    <div
+      class="image-container"
+      :class="{ 'is-clickable': isEditable && !disabled, 'is-disabled': disabled }"
+      @click="handleClick"
+    >
       <img
         v-if="currentImageUrl && !hasImageError"
         :src="currentImageUrl"
@@ -103,6 +108,10 @@ const handleFileChange = (event: Event) => {
 }
 .image-container.is-clickable {
   cursor: pointer;
+}
+.image-container.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 .image-overlay {
   position: absolute;
