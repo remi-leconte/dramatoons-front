@@ -1,6 +1,6 @@
 // Gère la modale d'édition/création/suppression
 <script setup lang="ts">
-import type { Webtoon, WebtoonPayload, WebtoonTitle } from '@/types'
+import type { Progress, Webtoon, WebtoonPayload, WebtoonTitle } from '@/types'
 import api from '../../services/api.ts'
 import { coverUrl } from '../../services/cover'
 import { ref, computed, watch, nextTick, type PropType } from 'vue'
@@ -39,11 +39,11 @@ const emit = defineEmits(['close', 'saved', 'created', 'deleted'])
 const authStore = useAuthStore()
 const router = useRouter()
 
-const isEditMode = computed(() => !!props.webtoon)
-
 const localWebtoon = ref<Webtoon | null>(null)
+const isEditMode = computed(() => !!localWebtoon.value?.id)
 const loading = ref(false)
 const isSaving = ref(false)
+const isCreating = computed(() => isSaving.value && !isEditMode.value)
 const errorMessage = ref('')
 const selectedFile = ref<File | null>(null)
 const isEditingTitle = ref(false)
@@ -54,11 +54,16 @@ const newSecondaryTitle = ref('')
 const editingSecondaryId = ref<number | null>(null)
 const editingSecondaryText = ref('')
 const isAddingSecondaryTitle = ref(false)
+const isSendingSecondaryTitle = ref(false)
+const canAddSecondaryTitle = computed(() => !isCreating.value && !isSendingSecondaryTitle.value)
 const addSecondaryInputRef = ref<HTMLInputElement | null>(null)
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
-// Enregistrement pas encore terminé, attendu avant d'ouvrir l'administration, qui relirait sinon le webtoon d'avant
+// Suite des enregistrements automatiques en cours
 let currentSave: Promise<void> | null = null
+let changedDuringSave = false
+// Rendu quand le lecteur renonce à arrêter de suivre un webtoon auquel il n'aurait plus accès
+let savedProgress: Progress = createDefaultProgress()
 
 const bannerUrl = computed(
   () => props.cover ?? coverUrl(localWebtoon.value?.image, localWebtoon.value?.updated),
@@ -93,11 +98,29 @@ const bloquerSansEmailValide = (event: Event) => {
   redirigerSiEmailAValider()
 }
 
+const copyOf = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
+
+const takeComputedFields = (target: Webtoon, source: Webtoon) => {
+  target.image = source.image
+  target.updated = source.updated
+  target.averageRating = source.averageRating
+  target.readersCount = source.readersCount
+  target.canEdit = source.canEdit
+  target.creator = source.creator
+  target.publish = source.publish
+}
+
 watch(
   () => props.webtoon,
   (newWebtoon) => {
+    // Retour d'un enregistrement de cette fenêtre : le lecteur a pu continuer sa saisie entre-temps
+    if (newWebtoon?.id && newWebtoon.id === localWebtoon.value?.id) {
+      takeComputedFields(localWebtoon.value, newWebtoon)
+      return
+    }
+
     if (newWebtoon) {
-      const cloned: Webtoon = JSON.parse(JSON.stringify(newWebtoon))
+      const cloned = copyOf(newWebtoon)
       if (!cloned.userProgress) {
         cloned.userProgress = createDefaultProgress()
       }
@@ -112,6 +135,7 @@ watch(
       isEditingTitle.value = true
     }
 
+    savedProgress = copyOf(localWebtoon.value.userProgress ?? createDefaultProgress())
     errorMessage.value = ''
     selectedFile.value = null
     newSecondaryTitle.value = ''
@@ -120,6 +144,12 @@ watch(
   },
   { immediate: true },
 )
+
+const onTitleInput = () => {
+  // Entrée pendant la création a pu demander sa fermeture, qui couperait la frappe reprise depuis
+  isEditingTitle.value = true
+  onFieldChanged()
+}
 
 const startEditingTitle = () => {
   if (redirigerSiEmailAValider()) return
@@ -142,11 +172,16 @@ const cancelAddingSecondaryTitle = () => {
   newSecondaryTitle.value = ''
 }
 
+const isTitleMissing = () => !localWebtoon.value?.title.title?.trim()
+
+const warnIfTitleMissing = () => {
+  if (isTitleMissing()) errorMessage.value = 'Le titre est obligatoire.'
+}
+
 // Ajouter un titre secondaire
 const addSecondaryTitle = async () => {
-  if (!newSecondaryTitle.value.trim() || !localWebtoon.value) return
-
   const titleVal = newSecondaryTitle.value.trim()
+  if (!titleVal || !localWebtoon.value || !canAddSecondaryTitle.value) return
 
   if (!Array.isArray(localWebtoon.value.secondaryTitles)) {
     localWebtoon.value.secondaryTitles = localWebtoon.value.secondaryTitles
@@ -154,28 +189,34 @@ const addSecondaryTitle = async () => {
       : []
   }
 
-  if (isEditMode.value && localWebtoon.value.id) {
-    isSaving.value = true
-    try {
-      const response = await api.post<WebtoonTitle>('/webtoon_titles', {
-        title: titleVal,
-        webtoon: `/webtoons/${localWebtoon.value.id}`,
-      })
-      localWebtoon.value.secondaryTitles.push(response.data)
-      newSecondaryTitle.value = ''
-      isAddingSecondaryTitle.value = false
-      emit('saved', localWebtoon.value)
-    } catch (err) {
-      signalerErreur(err)
-      errorMessage.value = "Erreur lors de l'ajout du titre secondaire."
-    } finally {
-      isSaving.value = false
-    }
-  } else {
-    // Mode création locale
+  if (!isEditMode.value) {
     localWebtoon.value.secondaryTitles.push({ title: titleVal })
     newSecondaryTitle.value = ''
     isAddingSecondaryTitle.value = false
+    warnIfTitleMissing()
+    return
+  }
+
+  errorMessage.value = ''
+  isSendingSecondaryTitle.value = true
+  isSaving.value = true
+  try {
+    const response = await api.post<WebtoonTitle>('/webtoon_titles', {
+      title: titleVal,
+      webtoon: `/webtoons/${localWebtoon.value.id}`,
+    })
+    localWebtoon.value.secondaryTitles.push(response.data)
+    if (newSecondaryTitle.value.trim() === titleVal) {
+      newSecondaryTitle.value = ''
+      isAddingSecondaryTitle.value = false
+    }
+    emit('saved', copyOf(localWebtoon.value))
+  } catch (err) {
+    signalerErreur(err)
+    errorMessage.value = "Erreur lors de l'ajout du titre secondaire."
+  } finally {
+    isSendingSecondaryTitle.value = false
+    isSaving.value = false
   }
 }
 
@@ -188,16 +229,20 @@ const startEditingSecondary = (st: WebtoonTitle) => {
 }
 
 const saveSecondaryTitle = async (st: WebtoonTitle) => {
-  if (!editingSecondaryText.value.trim() || !st.id) return
+  const sentText = editingSecondaryText.value
+  if (!sentText.trim() || !st.id) return
 
+  errorMessage.value = ''
   isSaving.value = true
   try {
     const response = await api.patch<WebtoonTitle>(`/webtoon_titles/${st.id}`, {
-      title: editingSecondaryText.value.trim(),
+      title: sentText.trim(),
     })
     st.title = response.data.title
-    editingSecondaryId.value = null
-    emit('saved', localWebtoon.value)
+    if (editingSecondaryId.value === st.id && editingSecondaryText.value === sentText) {
+      editingSecondaryId.value = null
+    }
+    emit('saved', copyOf(localWebtoon.value))
   } catch (err) {
     signalerErreur(err)
     errorMessage.value = 'Erreur lors de la modification du titre.'
@@ -207,7 +252,7 @@ const saveSecondaryTitle = async (st: WebtoonTitle) => {
 }
 
 // Suppression d'un titre secondaire
-const removeSecondaryTitle = async (index: number, st: WebtoonTitle) => {
+const removeSecondaryTitle = async (st: WebtoonTitle) => {
   if (!localWebtoon.value || redirigerSiEmailAValider()) return
 
   if (!Array.isArray(localWebtoon.value.secondaryTitles)) {
@@ -217,11 +262,14 @@ const removeSecondaryTitle = async (index: number, st: WebtoonTitle) => {
   }
 
   if (isEditMode.value && st.id) {
+    errorMessage.value = ''
     isSaving.value = true
     try {
       await api.delete(`/webtoon_titles/${st.id}`, { responseType: 'text' })
-      localWebtoon.value.secondaryTitles.splice(index, 1)
-      emit('saved', localWebtoon.value)
+      localWebtoon.value.secondaryTitles = localWebtoon.value.secondaryTitles.filter(
+        (title) => title.id !== st.id,
+      )
+      emit('saved', copyOf(localWebtoon.value))
     } catch (err) {
       signalerErreur(err)
       errorMessage.value = 'Erreur lors de la suppression du titre.'
@@ -229,7 +277,7 @@ const removeSecondaryTitle = async (index: number, st: WebtoonTitle) => {
       isSaving.value = false
     }
   } else {
-    localWebtoon.value.secondaryTitles.splice(index, 1)
+    localWebtoon.value.secondaryTitles.splice(localWebtoon.value.secondaryTitles.indexOf(st), 1)
   }
 }
 
@@ -247,96 +295,110 @@ const validateInputs = () => {
   }
 }
 
-const performAutoSave = async () => {
-  if (!localWebtoon.value) return
+const createWebtoon = async (webtoon: Webtoon) => {
+  const webtoonPayload: Omit<WebtoonPayload, 'publish'> = {
+    title: { ...webtoon.title },
+    status: webtoon.status,
+  }
+
+  const { data: createdWebtoon } = await api.post<Webtoon>('/webtoons', webtoonPayload)
+
+  const createdTitles: WebtoonTitle[] = []
+  for (const sec of webtoon.secondaryTitles ?? []) {
+    const { data } = await api.post<WebtoonTitle>('/webtoon_titles', {
+      title: sec.title,
+      webtoon: `/webtoons/${createdWebtoon.id}`,
+    })
+    createdTitles.push(data)
+  }
+
+  if (selectedFile.value) {
+    const formData = new FormData()
+    formData.append('file', selectedFile.value)
+    const coverResponse = await api.post(`/webtoons/${createdWebtoon.id}/cover`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    createdWebtoon.image = coverResponse.data.image || createdWebtoon.image
+  }
+
+  if (authStore.isAuthenticated && webtoon.userProgress && !isEmptyProgress(webtoon.userProgress)) {
+    const progress = { ...webtoon.userProgress }
+    await saveProgress(createdWebtoon.id, progress)
+    createdWebtoon.userProgress = progress
+    webtoon.userProgress.id = progress.id
+    savedProgress = { ...progress }
+  }
+
+  createdWebtoon.secondaryTitles = createdTitles
+
+  // La fenêtre devient celle d'un webtoon existant, en gardant ce qui a été saisi pendant la création
+  webtoon.id = createdWebtoon.id
+  webtoon.title = { ...createdWebtoon.title, title: webtoon.title.title }
+  webtoon.secondaryTitles = copyOf(createdTitles)
+  takeComputedFields(webtoon, createdWebtoon)
+
+  emit('created', copyOf(createdWebtoon))
+}
+
+// Renvoie faux si aucun autre enregistrement ne doit suivre celui-ci
+const performAutoSave = async (): Promise<boolean> => {
+  const webtoon = localWebtoon.value
+  if (!webtoon) return false
 
   validateInputs()
   errorMessage.value = ''
 
-  if (canEdit.value && !localWebtoon.value.title.title?.trim()) {
-    errorMessage.value = 'Le titre est obligatoire.'
-    return
+  if (canEdit.value && isTitleMissing()) {
+    warnIfTitleMissing()
+    return true
   }
 
   if (props.demo) {
-    emit('saved', JSON.parse(JSON.stringify(localWebtoon.value)))
-    return
+    emit('saved', copyOf(webtoon))
+    return true
   }
 
   isSaving.value = true
+  const isCreation = !isEditMode.value
 
   try {
-    if (isEditMode.value) {
-      const progress = (localWebtoon.value.userProgress ||= createDefaultProgress())
-
-      if (!confirmLeavingUnpublished(localWebtoon.value, progress)) {
-        localWebtoon.value.userProgress = JSON.parse(
-          JSON.stringify(props.webtoon?.userProgress ?? createDefaultProgress()),
-        )
-        return
-      }
-
-      await saveProgress(localWebtoon.value.id, progress)
-
-      // Sans email validé, l'API refuserait : titre et statut n'ont pas pu changer
-      if (canEdit.value && !emailAValider.value) {
-        // Sans la publication, qui ne se gère que dans l'administration : la valeur gardée par la fenêtre
-        // y annulerait une publication faite entre-temps
-        const webtoonPayload: Omit<WebtoonPayload, 'publish'> = {
-          title: localWebtoon.value.title,
-          status: localWebtoon.value.status,
-        }
-
-        await api.patch(`/webtoons/${localWebtoon.value.id}`, webtoonPayload)
-      }
-
-      if (!progress.id && losesAccessWithoutProgress(localWebtoon.value)) {
-        emit('deleted', localWebtoon.value.id)
-        emit('close')
-        return
-      }
-
-      const refreshedResponse = await api.get<Webtoon>(`/webtoons/${localWebtoon.value.id}`)
-      emit('saved', { ...refreshedResponse.data, userProgress: localWebtoon.value.userProgress })
-    } else {
-      const webtoonPayload: Omit<WebtoonPayload, 'publish'> = {
-        title: localWebtoon.value.title,
-        status: localWebtoon.value.status,
-      }
-
-      const { data: createdWebtoon } = await api.post<Webtoon>('/webtoons', webtoonPayload)
-
-      // Création des titres secondaires pré-remplis
-      if (localWebtoon.value.secondaryTitles && localWebtoon.value.secondaryTitles.length > 0) {
-        for (const sec of localWebtoon.value.secondaryTitles as WebtoonTitle[]) {
-          await api.post('/webtoon_titles', {
-            title: sec.title,
-            webtoon: `/webtoons/${createdWebtoon.id}`,
-          })
-        }
-      }
-
-      if (selectedFile.value) {
-        const formData = new FormData()
-        formData.append('file', selectedFile.value)
-        const coverResponse = await api.post(`/webtoons/${createdWebtoon.id}/cover`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-        createdWebtoon.image = coverResponse.data.image || createdWebtoon.image
-      }
-
-      if (
-        authStore.isAuthenticated &&
-        localWebtoon.value.userProgress &&
-        !isEmptyProgress(localWebtoon.value.userProgress)
-      ) {
-        const progress = { ...localWebtoon.value.userProgress }
-        await saveProgress(createdWebtoon.id, progress)
-        createdWebtoon.userProgress = progress
-      }
-
-      emit('created', createdWebtoon)
+    if (isCreation) {
+      await createWebtoon(webtoon)
+      return true
     }
+
+    const progress = (webtoon.userProgress ||= createDefaultProgress())
+
+    if (!confirmLeavingUnpublished(webtoon, progress)) {
+      webtoon.userProgress = { ...savedProgress }
+      return true
+    }
+
+    const sentProgress = { ...progress }
+    await saveProgress(webtoon.id, progress)
+    savedProgress = { ...sentProgress, id: progress.id }
+
+    // Sans email validé, l'API refuserait : titre et statut n'ont pas pu changer
+    if (canEdit.value && !emailAValider.value) {
+      // Sans la publication, qui ne se gère que dans l'administration : la valeur gardée par la fenêtre
+      // y annulerait une publication faite entre-temps
+      const webtoonPayload: Omit<WebtoonPayload, 'publish'> = {
+        title: { ...webtoon.title },
+        status: webtoon.status,
+      }
+
+      await api.patch(`/webtoons/${webtoon.id}`, webtoonPayload)
+    }
+
+    if (!progress.id && losesAccessWithoutProgress(webtoon)) {
+      emit('deleted', webtoon.id)
+      emit('close')
+      return false
+    }
+
+    const refreshedResponse = await api.get<Webtoon>(`/webtoons/${webtoon.id}`)
+    emit('saved', { ...refreshedResponse.data, userProgress: { ...savedProgress } })
+    return true
   } catch (error) {
     signalerErreur(error)
     if (isAxiosError(error)) {
@@ -344,6 +406,7 @@ const performAutoSave = async () => {
         ? 'Une erreur est survenue lors de la sauvegarde.'
         : 'Impossible de joindre le serveur.'
     }
+    return !isCreation
   } finally {
     isSaving.value = false
   }
@@ -362,11 +425,28 @@ const onFieldChanged = () => {
   }, 500)
 }
 
+// Un enregistrement à la fois : sinon une pause dans la saisie pendant la création crée un second webtoon
 const saveNow = () => {
-  const save = performAutoSave().finally(() => {
-    if (currentSave === save) currentSave = null
+  if (currentSave) {
+    changedDuringSave = true
+    return
+  }
+  currentSave = saveUntilUpToDate().finally(() => {
+    currentSave = null
   })
-  currentSave = save
+}
+
+const saveUntilUpToDate = async () => {
+  let canContinue: boolean
+  do {
+    changedDuringSave = false
+    canContinue = await performAutoSave()
+  } while (canContinue && changedDuringSave)
+
+  if (!canContinue && debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
 }
 
 // Limite acceptée : seule la sauvegarde automatique (suivi, titre principal, statut) est attendue ; un envoi de
@@ -380,6 +460,7 @@ const openAdministration = async () => {
     debounceTimer = null
     saveNow()
   }
+  // Sinon l'administration relirait le webtoon d'avant
   if (currentSave) {
     await currentSave
     // Rester sur la fenêtre, qui affiche l'erreur de l'enregistrement
@@ -396,7 +477,9 @@ const openAdministration = async () => {
 
 const handleCoverSelected = async (file: File) => {
   selectedFile.value = file
+  if (!isEditMode.value) warnIfTitleMissing()
   if (isEditMode.value && localWebtoon.value?.id) {
+    errorMessage.value = ''
     isSaving.value = true
     try {
       const formData = new FormData()
@@ -406,7 +489,7 @@ const handleCoverSelected = async (file: File) => {
       })
       localWebtoon.value.image = coverResponse.data.image || localWebtoon.value.image
       localWebtoon.value.updated = new Date().toISOString()
-      emit('saved', localWebtoon.value)
+      emit('saved', copyOf(localWebtoon.value))
     } catch (e) {
       signalerErreur(e)
       errorMessage.value = "Erreur lors de l'envoi de l'image."
@@ -457,6 +540,7 @@ const deleteWebtoon = async () => {
           :image-url="bannerUrl"
           :title="localWebtoon.title.title"
           :is-editable="canEdit"
+          :disabled="isCreating"
           @click.capture="bloquerSansEmailValide"
           @file-selected="handleCoverSelected"
         />
@@ -474,7 +558,7 @@ const deleteWebtoon = async () => {
                   v-model="localWebtoon.title.title"
                   placeholder="Titre du webtoon"
                   class="app-input-field input-title-full"
-                  @input="onFieldChanged"
+                  @input="onTitleInput"
                   @keyup.enter="isEditingTitle = false"
                 />
                 <button
@@ -545,7 +629,8 @@ const deleteWebtoon = async () => {
                     type="button"
                     class="btn-chip-action btn-delete-chip"
                     title="Supprimer"
-                    @click="removeSecondaryTitle(idx, st)"
+                    :disabled="isCreating"
+                    @click="removeSecondaryTitle(st)"
                   >
                     ×
                   </button>
@@ -562,7 +647,13 @@ const deleteWebtoon = async () => {
                     class="app-input-field chip-input"
                     @keyup.enter="addSecondaryTitle"
                   />
-                  <button type="button" class="btn-chip-action" @click="addSecondaryTitle">
+                  <button
+                    type="button"
+                    class="btn-chip-action"
+                    title="Ajouter"
+                    :disabled="!canAddSecondaryTitle"
+                    @click="addSecondaryTitle"
+                  >
                     ✓
                   </button>
                   <button type="button" class="btn-chip-action" @click="cancelAddingSecondaryTitle">
@@ -813,11 +904,16 @@ const deleteWebtoon = async () => {
   padding: 0 2px;
 }
 
-.btn-chip-action:hover {
+.btn-chip-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-chip-action:hover:not(:disabled) {
   color: #fff;
 }
 
-.btn-delete-chip:hover {
+.btn-delete-chip:hover:not(:disabled) {
   color: var(--primary-red);
 }
 
