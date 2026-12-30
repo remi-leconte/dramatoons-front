@@ -80,15 +80,6 @@
   border-color: var(--primary-red);
 }
 
-.app-input-field[type='number']::-webkit-outer-spin-button,
-.app-input-field[type='number']::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.app-input-field[type='number'] {
-  -moz-appearance: textfield;
-}
-
 .app-input-field::placeholder {
   color: #888;
 }

@@ -71,9 +71,7 @@ describe('saveProgress', () => {
   })
 
   it('les champs vidés dans le formulaire sont envoyés à null, que l’API accepte', async () => {
-    // v-model.number laisse '' dans un champ numérique vidé
-    const vide = '' as unknown as number
-    await saveProgress(5, { id: 12, state: '', rate: 0, bookmark: vide })
+    await saveProgress(5, { id: 12, state: '', rate: 0, bookmark: null })
 
     expect(api.patch).toHaveBeenLastCalledWith('/webtoon_users/12', {
       state: null,

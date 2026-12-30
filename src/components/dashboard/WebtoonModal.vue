@@ -285,10 +285,6 @@ const validateInputs = () => {
   if (!localWebtoon.value?.userProgress) return
   const progress = localWebtoon.value.userProgress
 
-  if (progress.bookmark !== null && progress.bookmark !== undefined) {
-    if (isNaN(progress.bookmark) || progress.bookmark < 0) progress.bookmark = 0
-  }
-
   if (progress.rate !== null && progress.rate !== undefined) {
     if (isNaN(progress.rate)) progress.rate = null
     else progress.rate = Math.min(10, Math.max(0, progress.rate))
