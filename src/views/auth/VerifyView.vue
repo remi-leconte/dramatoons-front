@@ -86,7 +86,6 @@ const verifier = async () => {
   }
 
   try {
-    // Un lien en « ? » reste envoyé dans l'URL : une API remise à la version précédente ne lit pas le corps
     await (lien ? api.post('/users/verify', params) : api.post('/users/verify', null, { params }))
 
     // La page de connexion est réservée aux visiteurs : un utilisateur connecté (après un changement d'email) reste ici
