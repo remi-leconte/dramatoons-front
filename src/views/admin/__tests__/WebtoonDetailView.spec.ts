@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
 import WebtoonDetailView from '@/views/admin/WebtoonDetailView.vue'
@@ -37,7 +37,7 @@ function simulerApi(image?: string, suivis: unknown[] = []) {
             publish: true,
           },
         }
-      : { data: { member: suivis } },
+      : { data: { member: suivis, totalItems: suivis.length } },
   )
 }
 
@@ -93,7 +93,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       const id = /^\/webtoons\/(\d+)$/.exec(String(url))?.[1]
       return id
         ? { data: { id: Number(id), title: { title: `Webtoon ${id}` }, status: 'ongoing' } }
-        : { data: { member: [] } }
+        : { data: { member: [], totalItems: 0 } }
     })
     vi.stubGlobal('alert', vi.fn<() => void>())
     const vue = await ouvrir()
@@ -104,7 +104,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
 
     expect(vue.text()).toContain('Détail Webtoon #2')
     expect((vue.find('input.app-input-field').element as HTMLInputElement).value).toBe('Webtoon 2')
-    expect(api.get).toHaveBeenCalledWith('/webtoon_users?webtoon=/webtoons/2')
+    expect(api.get).toHaveBeenCalledWith('/webtoon_users?webtoon=/webtoons/2&page=1')
 
     await vue.find('form').trigger('submit')
     await flushPromises()
@@ -137,7 +137,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
     let repondreDeux: (valeur: unknown) => void = () => {}
     vi.mocked(api.get).mockImplementation((url: unknown) => {
       const id = /^\/webtoons\/(\d+)$/.exec(String(url))?.[1]
-      if (!id) return Promise.resolve({ data: { member: [] } })
+      if (!id) return Promise.resolve({ data: { member: [], totalItems: 0 } })
       const reponse = {
         data: { id: Number(id), title: { title: `Webtoon ${id}` }, status: 'ongoing' },
       }
@@ -176,6 +176,163 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       title: { title: 'Solo' },
       status: 'ongoing',
       publish: true,
+    })
+  })
+
+  describe('pages du tableau des suivis', () => {
+    const suivi = (id: number) => ({ id, state: 'reading', bookmark: id })
+    const page1 = { member: [suivi(1)], totalItems: 201, view: { next: '/suite' } }
+    // Page du milieu : les deux boutons y sont actifs
+    const page2 = {
+      member: [suivi(202)],
+      totalItems: 201,
+      view: { previous: '/debut', next: '/fin' },
+    }
+    const page3 = { member: [suivi(303)], totalItems: 201, view: { previous: '/milieu' } }
+    const bouton = (vue: VueWrapper, texte: string) =>
+      vue.findAll('.pagination button').find((b) => b.text() === texte)!
+
+    const grises = (vue: VueWrapper) =>
+      ['Précédent', 'Suivant'].map(
+        (texte) => bouton(vue, texte).attributes('disabled') !== undefined,
+      )
+
+    let repondrePage2: () => Promise<unknown>
+    let repondrePage3: () => Promise<unknown>
+
+    beforeEach(() => {
+      repondrePage2 = async () => ({ data: page2 })
+      repondrePage3 = async () => ({ data: page3 })
+      vi.mocked(api.get).mockImplementation(async (url: unknown) => {
+        const id = /^\/webtoons\/(\d+)$/.exec(String(url))?.[1]
+        if (id) return { data: { id: Number(id), title: { title: `Webtoon ${id}` } } }
+        if (String(url).endsWith('&page=3')) return repondrePage3()
+        return String(url).endsWith('&page=2') ? repondrePage2() : { data: page1 }
+      })
+    })
+
+    it('donne le nombre total, et la page suivante sans perdre la saisie en cours', async () => {
+      const vue = await ouvrir()
+      expect(vue.text()).toContain('Lecteurs associés (201)')
+      expect(vue.text()).toContain('Page 1')
+      expect(grises(vue)).toEqual([true, false])
+
+      await vue.get('input.app-input-field').setValue('Titre saisi')
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      expect(api.get).toHaveBeenLastCalledWith('/webtoon_users?webtoon=/webtoons/1&page=2')
+      expect(vue.get('tbody').text()).toContain('202')
+      expect(vue.text()).toContain('Lecteurs associés (201)')
+      expect(vue.text()).toContain('Page 2')
+      expect(grises(vue)).toEqual([false, false])
+      expect((vue.get('input.app-input-field').element as HTMLInputElement).value).toBe(
+        'Titre saisi',
+      )
+
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+      expect(vue.get('tbody').text()).toContain('303')
+      expect(vue.text()).toContain('Page 3')
+      expect(grises(vue)).toEqual([false, true])
+
+      await bouton(vue, 'Précédent').trigger('click')
+      await flushPromises()
+      expect(api.get).toHaveBeenLastCalledWith('/webtoon_users?webtoon=/webtoons/1&page=2')
+      await bouton(vue, 'Précédent').trigger('click')
+      await flushPromises()
+      expect(api.get).toHaveBeenLastCalledWith('/webtoon_users?webtoon=/webtoons/1&page=1')
+      expect(vue.text()).toContain('Page 1')
+    })
+
+    it('n’affiche aucun bouton de page quand tout tient sur une page', async () => {
+      simulerApi(undefined, [suivi(1)])
+      const vue = await ouvrir()
+
+      expect(vue.find('.pagination').exists()).toBe(false)
+    })
+
+    it('grise les boutons pendant le chargement, et garde la page affichée après un échec', async () => {
+      const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+      let echouer: (raison: Error) => void = () => {}
+      repondrePage3 = () => new Promise((_, reject) => (echouer = reject))
+      const vue = await ouvrir()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+
+      await bouton(vue, 'Suivant').trigger('click')
+      expect(grises(vue)).toEqual([true, true])
+
+      echouer(new Error('réseau coupé'))
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+      expect(vue.text()).toContain('Page 2')
+      expect(vue.get('tbody').text()).toContain('202')
+      expect(erreur).toHaveBeenCalled()
+      erreur.mockRestore()
+    })
+
+    it('rend les boutons et garde la page après un enregistrement en échec', async () => {
+      const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.patch).mockRejectedValue(new Error('réseau coupé'))
+      const vue = await ouvrir()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      await vue.get('form').trigger('submit')
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+      expect(vue.text()).toContain('Page 2')
+      expect(vue.get('tbody').text()).toContain('202')
+      erreur.mockRestore()
+    })
+
+    it('grise les boutons pendant un enregistrement, puis revient à la première page', async () => {
+      vi.stubGlobal('alert', vi.fn<() => void>())
+      let finir: (valeur: unknown) => void = () => {}
+      vi.mocked(api.patch).mockReturnValue(new Promise((resolve) => (finir = resolve)))
+      const vue = await ouvrir()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      await vue.get('form').trigger('submit')
+      expect(grises(vue)).toEqual([true, true])
+
+      finir({ data: {} })
+      await flushPromises()
+      expect(vue.text()).toContain('Page 1')
+      expect(vue.get('tbody').text()).not.toContain('202')
+      expect(bouton(vue, 'Suivant').attributes('disabled')).toBeUndefined()
+    })
+
+    it('ignore la page d’un webtoon quitté, et rend les boutons au nouveau', async () => {
+      let repondre: (valeur: unknown) => void = () => {}
+      repondrePage2 = () => new Promise((resolve) => (repondre = resolve))
+      const vue = await ouvrir()
+      await bouton(vue, 'Suivant').trigger('click')
+
+      route.params.id = '2'
+      await flushPromises()
+      expect(bouton(vue, 'Suivant').attributes('disabled')).toBeUndefined()
+
+      repondre({ data: page2 })
+      await flushPromises()
+      expect(vue.text()).toContain('Page 1')
+      expect(vue.get('tbody').text()).not.toContain('202')
+    })
+
+    it('montre l’erreur, et pas « 0 lecteur », si les lecteurs ne se chargent pas à l’ouverture', async () => {
+      const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.get).mockImplementation(async (url: unknown) => {
+        if (String(url).startsWith('/webtoon_users')) throw new Error('réseau coupé')
+        return { data: { id: 1, title: { title: 'Solo' } } }
+      })
+      const vue = await ouvrir()
+
+      expect(vue.text()).toContain('Impossible de charger ce webtoon.')
+      expect(vue.text()).not.toContain('Lecteurs associés')
+      erreur.mockRestore()
     })
   })
 })

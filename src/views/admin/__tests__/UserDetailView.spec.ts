@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
@@ -32,7 +32,9 @@ async function afficher(
 ) {
   const compte = { id: 4, login: 'lecteur', email, pendingEmail, roles: ['ROLE_USER'] }
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
-    String(url).startsWith('/users/') ? { data: compte } : { data: { member: suivis } },
+    String(url).startsWith('/users/')
+      ? { data: compte }
+      : { data: { member: suivis, totalItems: suivis.length } },
   )
   // Comme l'API : le compte enregistré, avec son email et son adresse en attente inchangés
   vi.mocked(api.patch).mockResolvedValue({ data: compte })
@@ -350,5 +352,135 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
 
     expect(vue.text()).toContain('Progression des Webtoons (1)')
     expect(vue.text()).toContain('reading')
+  })
+
+  describe('pages du tableau des suivis', () => {
+    const suivi = (id: number) => ({ id, state: 'reading', bookmark: id })
+    const page1 = { member: [suivi(1)], totalItems: 201, view: { next: '/suite' } }
+    // Page du milieu : les deux boutons y sont actifs
+    const page2 = {
+      member: [suivi(202)],
+      totalItems: 201,
+      view: { previous: '/debut', next: '/fin' },
+    }
+    const page3 = { member: [suivi(303)], totalItems: 201, view: { previous: '/milieu' } }
+    const bouton = (vue: VueWrapper, texte: string) =>
+      vue.findAll('.pagination button').find((b) => b.text() === texte)!
+
+    const grises = (vue: VueWrapper) =>
+      ['Précédent', 'Suivant'].map(
+        (texte) => bouton(vue, texte).attributes('disabled') !== undefined,
+      )
+
+    let repondrePage2: () => Promise<unknown>
+    let repondrePage3: () => Promise<unknown>
+
+    beforeEach(() => {
+      repondrePage2 = async () => ({ data: page2 })
+      repondrePage3 = async () => ({ data: page3 })
+    })
+
+    async function ouvrirPagine() {
+      const compte = { id: 4, login: 'lecteur', email: null, roles: ['ROLE_USER'] }
+      vi.mocked(api.get).mockImplementation(async (url: unknown) => {
+        if (String(url).startsWith('/users/')) return { data: compte }
+        if (String(url).endsWith('&page=3')) return repondrePage3()
+        return String(url).endsWith('&page=2') ? repondrePage2() : { data: page1 }
+      })
+      const vue = mount(UserDetailView, { global: { stubs: { RouterLink: true } } })
+      await flushPromises()
+      return vue
+    }
+
+    it('donne le nombre total, et la page suivante sans perdre la saisie en cours', async () => {
+      const vue = await ouvrirPagine()
+      expect(vue.text()).toContain('Progression des Webtoons (201)')
+      expect(vue.text()).toContain('Page 1')
+      expect(grises(vue)).toEqual([true, false])
+
+      await vue.get('#login').setValue('login-saisi')
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      expect(api.get).toHaveBeenLastCalledWith('/webtoon_users?reader=/users/4&page=2')
+      expect(vue.get('tbody').text()).toContain('202')
+      expect(vue.text()).toContain('Progression des Webtoons (201)')
+      expect(vue.text()).toContain('Page 2')
+      expect(grises(vue)).toEqual([false, false])
+      expect((vue.get('#login').element as HTMLInputElement).value).toBe('login-saisi')
+
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+      expect(vue.get('tbody').text()).toContain('303')
+      expect(vue.text()).toContain('Page 3')
+      expect(grises(vue)).toEqual([false, true])
+
+      await bouton(vue, 'Précédent').trigger('click')
+      await flushPromises()
+      expect(api.get).toHaveBeenLastCalledWith('/webtoon_users?reader=/users/4&page=2')
+      await bouton(vue, 'Précédent').trigger('click')
+      await flushPromises()
+      expect(api.get).toHaveBeenLastCalledWith('/webtoon_users?reader=/users/4&page=1')
+      expect(vue.text()).toContain('Page 1')
+    })
+
+    it('n’affiche aucun bouton de page quand tout tient sur une page', async () => {
+      const vue = await afficher([suivi(1)])
+
+      expect(vue.find('.pagination').exists()).toBe(false)
+    })
+
+    it('grise les boutons pendant le chargement, et garde la page affichée après un échec', async () => {
+      const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+      let echouer: (raison: Error) => void = () => {}
+      repondrePage3 = () => new Promise((_, reject) => (echouer = reject))
+      const vue = await ouvrirPagine()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+
+      await bouton(vue, 'Suivant').trigger('click')
+      expect(grises(vue)).toEqual([true, true])
+
+      echouer(new Error('réseau coupé'))
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+      expect(vue.text()).toContain('Page 2')
+      expect(vue.get('tbody').text()).toContain('202')
+      expect(erreur).toHaveBeenCalled()
+      erreur.mockRestore()
+    })
+
+    it('rend les boutons et garde la page après un enregistrement en échec', async () => {
+      const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.patch).mockRejectedValue(new Error('réseau coupé'))
+      const vue = await ouvrirPagine()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      await vue.get('form').trigger('submit')
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+      expect(vue.text()).toContain('Page 2')
+      expect(vue.get('tbody').text()).toContain('202')
+      erreur.mockRestore()
+    })
+
+    it('grise les boutons pendant un enregistrement, puis reste sur la page affichée', async () => {
+      let finir: (valeur: unknown) => void = () => {}
+      vi.mocked(api.patch).mockReturnValue(new Promise((resolve) => (finir = resolve)))
+      const vue = await ouvrirPagine()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      await vue.get('form').trigger('submit')
+      expect(grises(vue)).toEqual([true, true])
+
+      finir({ data: { id: 4, login: 'lecteur' } })
+      await flushPromises()
+      expect(vue.text()).toContain('Page 2')
+      expect(vue.get('tbody').text()).toContain('202')
+      expect(grises(vue)).toEqual([false, false])
+    })
   })
 })

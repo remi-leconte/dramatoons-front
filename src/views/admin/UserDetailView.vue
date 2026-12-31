@@ -26,7 +26,9 @@ const user = ref<User>({
 
 const initialEmail = ref('')
 const selectedRole = ref<string>('ROLE_USER')
-const userProgressions = ref<Progress[]>([])
+const suivis = ref<HydraCollection<Progress>>({ member: [], totalItems: 0 })
+const pageSuivis = ref(1)
+const chargementSuivis = ref(false)
 const loading = ref(true)
 const saving = ref(false)
 
@@ -51,6 +53,25 @@ const getPrimaryRole = (roles: string[] = []): string => {
   return 'ROLE_USER'
 }
 
+const chargerSuivis = async (page: number) => {
+  const { data } = await api.get<HydraCollection<Progress>>(
+    `/webtoon_users?reader=/users/${userId}&page=${page}`,
+  )
+  suivis.value = data
+  pageSuivis.value = page
+}
+
+const changerPage = async (page: number) => {
+  chargementSuivis.value = true
+  try {
+    await chargerSuivis(page)
+  } catch (error) {
+    signalerErreur(error)
+  } finally {
+    chargementSuivis.value = false
+  }
+}
+
 const fetchData = async () => {
   loading.value = true
   try {
@@ -59,10 +80,7 @@ const fetchData = async () => {
     initialEmail.value = userRes.data.email ?? ''
     selectedRole.value = getPrimaryRole(userRes.data.roles)
 
-    const progressRes = await api.get<HydraCollection<Progress>>(
-      `/webtoon_users?reader=/users/${userId}`,
-    )
-    userProgressions.value = progressRes.data.member
+    await chargerSuivis(1)
   } catch (error) {
     signalerErreur(error)
   } finally {
@@ -190,7 +208,7 @@ onMounted(() => fetchData())
         </div>
       </form>
 
-      <h2>Progression des Webtoons ({{ userProgressions.length }})</h2>
+      <h2>Progression des Webtoons ({{ suivis.totalItems }})</h2>
       <table class="admin-table">
         <thead>
           <tr>
@@ -202,7 +220,7 @@ onMounted(() => fetchData())
           </tr>
         </thead>
         <tbody>
-          <tr v-for="prog in userProgressions" :key="prog.id">
+          <tr v-for="prog in suivis.member" :key="prog.id">
             <td>{{ prog.id }}</td>
             <td>{{ prog.state || '-' }}</td>
             <td>{{ prog.rate || '-' }}</td>
@@ -213,11 +231,29 @@ onMounted(() => fetchData())
               >
             </td>
           </tr>
-          <tr v-if="userProgressions.length === 0">
+          <tr v-if="suivis.member.length === 0">
             <td colspan="5" class="empty">Aucune progression enregistrée.</td>
           </tr>
         </tbody>
       </table>
+
+      <div v-if="suivis.view?.previous || suivis.view?.next" class="pagination">
+        <button
+          type="button"
+          :disabled="chargementSuivis || saving || !suivis.view.previous"
+          @click="changerPage(pageSuivis - 1)"
+        >
+          Précédent
+        </button>
+        <span>Page {{ pageSuivis }}</span>
+        <button
+          type="button"
+          :disabled="chargementSuivis || saving || !suivis.view.next"
+          @click="changerPage(pageSuivis + 1)"
+        >
+          Suivant
+        </button>
+      </div>
     </template>
   </div>
 </template>
@@ -318,5 +354,25 @@ onMounted(() => fetchData())
   text-align: center;
   color: #666;
   font-style: italic;
+}
+
+.pagination {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+.pagination button {
+  background: #252525;
+  border: 1px solid #383838;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.pagination button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>
