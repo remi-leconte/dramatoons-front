@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import UserDetailView from '@/views/admin/UserDetailView.vue'
+import { useAuthStore } from '@/stores/auth'
 import { REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
@@ -299,6 +300,41 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     await flushPromises()
 
     expect(alerte).toHaveBeenCalledWith('Une erreur est survenue lors de la suppression.')
+  })
+
+  it('grise le rôle sur sa propre fiche, avec un message, et ne l’envoie pas', async () => {
+    useAuthStore().setUser({ id: 4, login: 'lecteur', roles: ['ROLE_ADMIN'], verified: true })
+    const vue = await afficher()
+
+    expect(vue.get('select').attributes('disabled')).toBeDefined()
+    expect(vue.get('select').attributes('aria-describedby')).toBe('role-aide')
+    expect(vue.get('#role-aide').text()).toBe('Vous ne pouvez pas changer votre propre rôle.')
+
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/4', {
+      login: 'lecteur',
+      email: 'ancien@dramatoons.test',
+    })
+  })
+
+  it('laisse changer le rôle du compte d’un autre', async () => {
+    useAuthStore().setUser({ id: 9, login: 'admin', roles: ['ROLE_ADMIN'], verified: true })
+    const vue = await afficher()
+
+    expect(vue.get('select').attributes('disabled')).toBeUndefined()
+    expect(vue.get('select').attributes('aria-describedby')).toBeUndefined()
+    expect(vue.find('#role-aide').exists()).toBe(false)
+
+    await vue.get('select').setValue('ROLE_MODO')
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith(
+      '/users/4',
+      expect.objectContaining({ roles: ['ROLE_MODO'] }),
+    )
   })
 
   it('affiche les suivis du lecteur reçus de l’API', async () => {

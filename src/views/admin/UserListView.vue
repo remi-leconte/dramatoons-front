@@ -5,6 +5,9 @@ import api from '../../services/api'
 import { tropDeDemandes } from '@/services/tentatives'
 import type { User, HydraCollection, UserSortKey, SortOrderOption } from '@/types'
 import { signalerErreur } from '@/services/suiviErreurs'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
 
 const users = ref<User[]>([])
 const loading = ref(false)
@@ -250,7 +253,16 @@ onMounted(() => fetchUsers())
             </button>
           </td>
           <td class="action-col">
-            <button class="action-btn toggle-btn" @click="openConfirmModal(user, 'toggle_status')">
+            <button
+              class="action-btn toggle-btn"
+              :disabled="user.id === authStore.userId"
+              :title="
+                user.id === authStore.userId
+                  ? 'Vous ne pouvez pas désactiver votre propre compte.'
+                  : undefined
+              "
+              @click="openConfirmModal(user, 'toggle_status')"
+            >
               <span
                 class="status-dot"
                 :class="user.publish ? 'verified' : 'unverified'"
