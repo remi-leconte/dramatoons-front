@@ -21,7 +21,9 @@ const webtoon = ref<Webtoon>({
   id: Number(webtoonId.value),
 })
 
-const readerProgressions = ref<Progress[]>([])
+const suivis = ref<HydraCollection<Progress>>({ member: [], totalItems: 0 })
+const pageSuivis = ref(1)
+const chargementSuivis = ref(false)
 const loading = ref(true)
 const loadError = ref(false)
 const saving = ref(false)
@@ -39,6 +41,28 @@ const formatDate = (dateString?: string | null): string => {
   }).format(new Date(dateString))
 }
 
+const chargerSuivis = async (page: number) => {
+  const id = webtoonId.value
+  const { data } = await api.get<HydraCollection<Progress>>(
+    `/webtoon_users?webtoon=/webtoons/${id}&page=${page}`,
+  )
+  if (id !== webtoonId.value) return
+  suivis.value = data
+  pageSuivis.value = page
+}
+
+const changerPage = async (page: number) => {
+  const id = webtoonId.value
+  chargementSuivis.value = true
+  try {
+    await chargerSuivis(page)
+  } catch (error) {
+    signalerErreur(error)
+  } finally {
+    if (id === webtoonId.value) chargementSuivis.value = false
+  }
+}
+
 const fetchData = async () => {
   // Une réponse arrivée après un changement d'id est ignorée : elle afficherait l'autre webtoon sous ce nouvel id
   const id = webtoonId.value
@@ -52,11 +76,7 @@ const fetchData = async () => {
       status: webtoonRes.data.status || 'ongoing',
     }
 
-    const progressRes = await api.get<HydraCollection<Progress>>(
-      `/webtoon_users?webtoon=/webtoons/${id}`,
-    )
-    if (id !== webtoonId.value) return
-    readerProgressions.value = progressRes.data.member
+    await chargerSuivis(1)
   } catch (error) {
     signalerErreur(error)
     if (id !== webtoonId.value) return
@@ -115,7 +135,8 @@ watch(
   (id) => {
     // Rien du webtoon précédent ne doit rester dans le formulaire, même si ce chargement échoue
     webtoon.value = { ...createDefaultWebtoon(), id: Number(id) }
-    readerProgressions.value = []
+    suivis.value = { member: [], totalItems: 0 }
+    chargementSuivis.value = false
     selectedFile.value = null
     fetchData()
   },
@@ -187,7 +208,7 @@ watch(
         </div>
       </form>
 
-      <h2>Lecteurs associés ({{ readerProgressions.length }})</h2>
+      <h2>Lecteurs associés ({{ suivis.totalItems }})</h2>
       <table class="admin-table">
         <thead>
           <tr>
@@ -199,7 +220,7 @@ watch(
           </tr>
         </thead>
         <tbody>
-          <tr v-for="prog in readerProgressions" :key="prog.id">
+          <tr v-for="prog in suivis.member" :key="prog.id">
             <td>{{ prog.id }}</td>
             <td>{{ prog.state || '-' }}</td>
             <td>{{ prog.rate || '-' }}</td>
@@ -215,11 +236,29 @@ watch(
               <span v-else>-</span>
             </td>
           </tr>
-          <tr v-if="readerProgressions.length === 0">
+          <tr v-if="suivis.member.length === 0">
             <td colspan="5" class="empty">Aucun lecteur pour ce Webtoon.</td>
           </tr>
         </tbody>
       </table>
+
+      <div v-if="suivis.view?.previous || suivis.view?.next" class="pagination">
+        <button
+          type="button"
+          :disabled="chargementSuivis || saving || !suivis.view.previous"
+          @click="changerPage(pageSuivis - 1)"
+        >
+          Précédent
+        </button>
+        <span>Page {{ pageSuivis }}</span>
+        <button
+          type="button"
+          :disabled="chargementSuivis || saving || !suivis.view.next"
+          @click="changerPage(pageSuivis + 1)"
+        >
+          Suivant
+        </button>
+      </div>
     </template>
   </div>
 </template>
@@ -371,5 +410,25 @@ input:checked + .slider:before {
 }
 .slider.round:before {
   border-radius: 50%;
+}
+
+.pagination {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+.pagination button {
+  background: #252525;
+  border: 1px solid #383838;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.pagination button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>
