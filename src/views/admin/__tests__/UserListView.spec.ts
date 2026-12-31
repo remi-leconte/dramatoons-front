@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import UserListView from '@/views/admin/UserListView.vue'
 import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
 
@@ -14,6 +16,7 @@ vi.mock('@/services/api', () => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
+  setActivePinia(createPinia())
 })
 
 describe('UserListView (administration des utilisateurs)', () => {
@@ -61,6 +64,35 @@ describe('UserListView (administration des utilisateurs)', () => {
 
     await sans!.get('button.toggle-btn').trigger('click')
     expect(vue.get('.user-info').text()).toContain('Email : —')
+  })
+
+  it('grise la désactivation de son propre compte, avec un message au survol, pas celle d’un autre administrateur', async () => {
+    useAuthStore().setUser({ id: 4, login: 'moi', roles: ['ROLE_ADMIN'], verified: true })
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        member: [
+          { id: 4, login: 'moi', roles: ['ROLE_ADMIN'], publish: true },
+          { id: 5, login: 'autre', roles: ['ROLE_ADMIN'], publish: true },
+        ],
+        totalItems: 2,
+      },
+    })
+    vi.mocked(api.patch).mockResolvedValue({ data: {} })
+
+    const vue = mount(UserListView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    const [moi, autre] = vue.findAll('button.toggle-btn')
+    expect(moi!.attributes('disabled')).toBeDefined()
+    expect(moi!.attributes('title')).toBe('Vous ne pouvez pas désactiver votre propre compte.')
+    expect(autre!.attributes('disabled')).toBeUndefined()
+    expect(autre!.attributes('title')).toBeUndefined()
+
+    await autre!.trigger('click')
+    await vue.get('.modal-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/5', { publish: false })
   })
 
   it('donne l’attente quand le site a reçu trop de demandes de mot de passe oublié (429)', async () => {

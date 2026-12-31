@@ -32,6 +32,7 @@ const saving = ref(false)
 
 const authStore = useAuthStore()
 const isAdmin = computed(() => authStore.isAdmin)
+const estSonCompte = computed(() => authStore.userId === Number(userId))
 const formatDate = (dateString?: string | null): string => {
   if (!dateString) return '-'
   return new Intl.DateTimeFormat('fr-FR', {
@@ -80,7 +81,7 @@ const handleUpdate = async () => {
       email,
     }
 
-    if (isAdmin.value) {
+    if (isAdmin.value && !estSonCompte.value) {
       payload.roles = [selectedRole.value]
     }
 
@@ -162,11 +163,19 @@ onMounted(() => fetchData())
 
         <div v-if="isAdmin" class="field">
           <label>Rôle :</label>
-          <select v-model="selectedRole" class="app-input-field">
+          <select
+            v-model="selectedRole"
+            class="app-input-field"
+            :disabled="estSonCompte"
+            :aria-describedby="estSonCompte ? 'role-aide' : undefined"
+          >
             <option value="ROLE_USER">Utilisateur</option>
             <option value="ROLE_MODO">Modérateur</option>
             <option value="ROLE_ADMIN">Administrateur</option>
           </select>
+          <p v-if="estSonCompte" id="role-aide" class="aide">
+            Vous ne pouvez pas changer votre propre rôle.
+          </p>
         </div>
 
         <div class="field">
@@ -239,7 +248,8 @@ onMounted(() => fetchData())
   font-size: 0.85rem;
   color: #888;
 }
-.field input:disabled {
+.field input:disabled,
+.field select:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
