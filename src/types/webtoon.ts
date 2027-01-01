@@ -22,6 +22,7 @@ export interface Webtoon {
   publish: boolean
   chapter?: number
   image?: string | null
+  coverBlockedAt?: string | null
   updated?: string
   averageRating?: number
   readersCount?: number

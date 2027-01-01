@@ -33,7 +33,7 @@ const UPDATED = '2026-11-22T10:00:00+00:00'
 
 function simulerApi(image?: string, suivis: unknown[] = []) {
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
-    String(url).startsWith('/webtoons/')
+    /^\/webtoons\/\d+$/.test(String(url))
       ? {
           data: {
             id: 1,
@@ -44,7 +44,9 @@ function simulerApi(image?: string, suivis: unknown[] = []) {
             publish: true,
           },
         }
-      : { data: { member: suivis, totalItems: suivis.length } },
+      : String(url).endsWith('/homonymes')
+        ? { data: { member: [] } }
+        : { data: { member: suivis, totalItems: suivis.length } },
   )
 }
 
@@ -362,6 +364,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       vi.mocked(api.get).mockImplementation(async (url: unknown) => {
         const id = /^\/webtoons\/(\d+)$/.exec(String(url))?.[1]
         if (id) return { data: { id: Number(id), title: { title: `Webtoon ${id}` } } }
+        if (String(url).endsWith('/homonymes')) return { data: { member: [] } }
         if (String(url).endsWith('&page=3')) return repondrePage3()
         return String(url).endsWith('&page=2') ? repondrePage2() : { data: page1 }
       })
@@ -519,6 +522,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
       vi.mocked(api.get).mockImplementation(async (url: unknown) => {
         if (String(url).startsWith('/webtoon_users')) throw new Error('réseau coupé')
+        if (String(url).endsWith('/homonymes')) return { data: { member: [] } }
         return { data: { id: 1, title: { title: 'Solo' } } }
       })
       const vue = await ouvrir()

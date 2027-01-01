@@ -40,4 +40,43 @@ describe("WebtoonCoverUploader (couverture de la fenêtre et de l'administration
 
     expect(vue.get('img').attributes('src')).toBe('blob:apercu')
   })
+
+  it("oublie le fichier choisi à la demande, et montre de nouveau l'image du webtoon", async () => {
+    vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:apercu' })
+    const vue = mount(WebtoonCoverUploader, {
+      props: { imageUrl: 'https://api.test/a.jpg', isEditable: true },
+    })
+    const input = vue.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', {
+      value: [new File(['x'], 'b.jpg', { type: 'image/jpeg' })],
+    })
+    await input.trigger('change')
+    expect(vue.get('img').attributes('src')).toBe('blob:apercu')
+
+    vue.vm.oublierFichier()
+    await vue.vm.$nextTick()
+
+    expect(vue.get('img').attributes('src')).toBe('https://api.test/a.jpg')
+  })
+
+  it("remplace l'envoi par la raison et la date quand la couverture est bloquée", () => {
+    const vue = mount(WebtoonCoverUploader, {
+      props: { title: 'Solo', isEditable: true, blockedAt: '2026-12-01T10:00:00+00:00' },
+    })
+
+    expect(vue.get('.blocked-notice').text().replace(/\s+/g, ' ')).toBe(
+      "Couverture retirée le 01/12/2026 à la demande d'un ayant droit. Aucune couverture ne peut être ajoutée.",
+    )
+    expect(vue.find('input[type="file"]').exists()).toBe(false)
+    expect(vue.find('.image-overlay').exists()).toBe(false)
+    expect(vue.find('.is-clickable').exists()).toBe(false)
+  })
+
+  it('ne dit rien du blocage à qui ne peut pas modifier le webtoon', () => {
+    const vue = mount(WebtoonCoverUploader, {
+      props: { title: 'Solo', blockedAt: '2026-12-01T10:00:00+00:00' },
+    })
+
+    expect(vue.text()).toBe('Solo')
+  })
 })

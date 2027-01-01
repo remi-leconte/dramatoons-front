@@ -31,6 +31,9 @@ const loadError = ref(false)
 const actionEnCours = ref(false)
 const messageEchec = ref('')
 const selectedFile = ref<File | null>(null)
+const coverUploader = ref<InstanceType<typeof WebtoonCoverUploader> | null>(null)
+const homonymes = ref<Pick<Webtoon, 'id' | 'title'>[]>([])
+const echecHomonymes = ref(false)
 
 const formatDate = (dateString?: string | null): string => {
   if (!dateString) return '-'
@@ -53,6 +56,26 @@ const chargerSuivis = async (page: number) => {
   if (id !== webtoonId.value) return
   suivis.value = data
   pageSuivis.value = page
+}
+
+const chargerHomonymes = async () => {
+  const id = webtoonId.value
+  homonymes.value = []
+  echecHomonymes.value = false
+  try {
+    const { data } = await api.get<HydraCollection<Pick<Webtoon, 'id' | 'title'>>>(
+      `/webtoons/${id}/homonymes`,
+    )
+    if (id === webtoonId.value) homonymes.value = data.member
+  } catch (error) {
+    signalerErreur(error)
+    if (id === webtoonId.value) echecHomonymes.value = true
+  }
+}
+
+const oublierCouvertureChoisie = () => {
+  selectedFile.value = null
+  coverUploader.value?.oublierFichier()
 }
 
 const changerPage = async (page: number) => {
@@ -81,6 +104,7 @@ const fetchData = async () => {
       status: webtoonRes.data.status || 'ongoing',
     }
 
+    chargerHomonymes()
     await chargerSuivis(1)
   } catch (error) {
     signalerErreur(error)
@@ -127,8 +151,61 @@ const handleUpdate = async () => {
     const constat = couvertureEnregistree
       ? 'La couverture a été enregistrée, mais pas les autres modifications.'
       : "Les modifications n'ont pas été enregistrées."
-    const raison = messageDuChamp(error, 'file') || messageDuChamp(error, 'title.title')
+    const refusCouverture = messageDuChamp(error, 'file')
+    // Gardée, une image refusée ferait échouer tous les enregistrements suivants
+    if (refusCouverture) oublierCouvertureChoisie()
+    const raison = refusCouverture || messageDuChamp(error, 'title.title')
     messageEchec.value = raison ? `${constat} ${raison}` : constat
+  } finally {
+    actionEnCours.value = false
+  }
+}
+
+const bloquerCouverture = async () => {
+  if (
+    !confirm(
+      "Retirer la couverture à la demande d'un ayant droit ? L'image sera effacée définitivement, et aucune autre ne pourra être envoyée.",
+    )
+  )
+    return
+  const id = webtoonId.value
+  messageEchec.value = ''
+  actionEnCours.value = true
+  try {
+    const { data } = await api.post<Pick<Webtoon, 'coverBlockedAt'>>(
+      `/webtoons/${id}/cover/blocage`,
+    )
+    if (id !== webtoonId.value) return
+    oublierCouvertureChoisie()
+    webtoon.value.image = null
+    webtoon.value.coverBlockedAt = data.coverBlockedAt
+    chargerHomonymes()
+  } catch (error) {
+    signalerErreur(error)
+    if (id === webtoonId.value) messageEchec.value = "La couverture n'a pas été retirée."
+  } finally {
+    actionEnCours.value = false
+  }
+}
+
+const autoriserCouverture = async () => {
+  if (
+    !confirm(
+      "Autoriser de nouveau une couverture pour ce webtoon ? L'ancienne image ne reviendra pas.",
+    )
+  )
+    return
+  const id = webtoonId.value
+  messageEchec.value = ''
+  actionEnCours.value = true
+  try {
+    await api.delete(`/webtoons/${id}/cover/blocage`)
+    if (id !== webtoonId.value) return
+    webtoon.value.coverBlockedAt = null
+    chargerHomonymes()
+  } catch (error) {
+    signalerErreur(error)
+    if (id === webtoonId.value) messageEchec.value = 'La couverture est toujours bloquée.'
   } finally {
     actionEnCours.value = false
   }
@@ -157,6 +234,8 @@ watch(
     webtoon.value = { ...createDefaultWebtoon(), id: Number(id) }
     suivis.value = { member: [], totalItems: 0 }
     chargementSuivis.value = false
+    homonymes.value = []
+    echecHomonymes.value = false
     selectedFile.value = null
     messageEchec.value = ''
     fetchData()
@@ -174,16 +253,58 @@ watch(
     <div v-else-if="loadError" class="error-alert">Impossible de charger ce webtoon.</div>
 
     <template v-else>
+      <div v-if="homonymes.length" class="homonymes">
+        <p v-if="webtoon.coverBlockedAt">
+          D'autres webtoons ont un titre en commun avec celui-ci. Si c'est la même œuvre, retirez
+          aussi leur couverture :
+        </p>
+        <p v-else>
+          Un webtoon qui a un titre en commun avec celui-ci a sa couverture retirée à la demande
+          d'un ayant droit. Si c'est la même œuvre, retirez aussi cette couverture :
+        </p>
+        <ul>
+          <li v-for="homonyme in homonymes" :key="homonyme.id">
+            <router-link :to="`/admin/webtoons/${homonyme.id}`">
+              {{ homonyme.title.title }} (#{{ homonyme.id }})
+            </router-link>
+          </li>
+        </ul>
+      </div>
+      <div v-if="echecHomonymes" class="error-alert" role="alert">
+        Impossible de vérifier si d'autres webtoons ont un titre en commun avec celui-ci.
+      </div>
+
       <form @submit.prevent="handleUpdate" class="detail-form">
         <div class="field cover-field">
           <label>Cover :</label>
           <div class="cover-container">
             <WebtoonCoverUploader
+              ref="coverUploader"
               :image-url="coverUrl(webtoon.image, webtoon.updated)"
               :title="webtoon.title.title"
               :is-editable="true"
+              :disabled="actionEnCours"
+              :blocked-at="webtoon.coverBlockedAt"
               @file-selected="(file: File) => (selectedFile = file)"
             />
+            <button
+              v-if="!webtoon.coverBlockedAt || webtoon.image"
+              type="button"
+              class="btn btn-couverture"
+              :disabled="actionEnCours"
+              @click="bloquerCouverture"
+            >
+              Retirer et bloquer la couverture
+            </button>
+            <button
+              v-if="webtoon.coverBlockedAt && authStore.isAdmin"
+              type="button"
+              class="btn btn-couverture"
+              :disabled="actionEnCours"
+              @click="autoriserCouverture"
+            >
+              Autoriser de nouveau une couverture
+            </button>
           </div>
         </div>
 
@@ -228,6 +349,7 @@ watch(
             Enregistrer
           </button>
           <button
+            v-if="!webtoon.coverBlockedAt || authStore.isAdmin"
             type="button"
             class="btn btn-secondary danger"
             :disabled="actionEnCours"
@@ -358,6 +480,25 @@ watch(
 .btn-secondary.danger:hover:not(:disabled) {
   background: #b20710;
 }
+.btn-couverture {
+  background: #383838;
+  color: #fff;
+}
+.homonymes {
+  max-width: 400px;
+  margin-top: 1.5rem;
+  padding: 12px;
+  border: 1px solid #b8860b;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+.homonymes p {
+  margin: 0;
+}
+.homonymes a {
+  color: #e50914;
+}
+.btn-couverture:disabled,
 .form-actions button:disabled {
   opacity: 0.5;
   cursor: not-allowed;

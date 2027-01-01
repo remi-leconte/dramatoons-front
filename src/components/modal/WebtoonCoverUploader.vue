@@ -6,6 +6,7 @@ const props = defineProps({
   isEditable: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   title: { type: String, default: '' },
+  blockedAt: { type: String as PropType<string | null>, default: null },
 })
 
 const emit = defineEmits<{
@@ -25,13 +26,18 @@ watch(
   },
 )
 
+const canUpload = computed(() => props.isEditable && !props.blockedAt)
+const blockedDate = computed(() =>
+  props.blockedAt ? new Intl.DateTimeFormat('fr-FR').format(new Date(props.blockedAt)) : '',
+)
+
 const currentImageUrl = computed(() => {
   if (previewImage.value) return previewImage.value
   return props.imageUrl
 })
 
 const handleClick = () => {
-  if (props.isEditable && !props.disabled && fileInputRef.value) {
+  if (canUpload.value && !props.disabled && fileInputRef.value) {
     fileInputRef.value.click()
   }
 }
@@ -50,13 +56,20 @@ const handleFileChange = (event: Event) => {
     emit('file-selected', file)
   }
 }
+
+const oublierFichier = () => {
+  previewImage.value = null
+  if (fileInputRef.value) fileInputRef.value.value = ''
+}
+
+defineExpose({ oublierFichier })
 </script>
 
 <template>
   <div class="modal-left">
     <div
       class="image-container"
-      :class="{ 'is-clickable': isEditable && !disabled, 'is-disabled': disabled }"
+      :class="{ 'is-clickable': canUpload && !disabled, 'is-disabled': disabled }"
       @click="handleClick"
     >
       <img
@@ -69,15 +82,20 @@ const handleFileChange = (event: Event) => {
         <span class="placeholder-text">{{ title || 'Sans image' }}</span>
       </div>
 
-      <div v-if="isEditable" class="image-overlay">
+      <div v-if="canUpload" class="image-overlay">
         <span>{{
           currentImageUrl && !hasImageError ? "Changer l'image" : 'Ajouter une image'
         }}</span>
       </div>
     </div>
 
+    <p v-if="isEditable && blockedAt" class="blocked-notice">
+      Couverture retirée le {{ blockedDate }} à la demande d'un ayant droit. Aucune couverture ne
+      peut être ajoutée.
+    </p>
+
     <input
-      v-if="isEditable"
+      v-if="canUpload"
       ref="fileInputRef"
       type="file"
       accept="image/jpeg"
@@ -133,5 +151,10 @@ const handleFileChange = (event: Event) => {
 }
 .image-container.is-clickable:hover .image-overlay {
   opacity: 1;
+}
+.blocked-notice {
+  margin: 8px 0 0;
+  color: #aaa;
+  font-size: 0.8rem;
 }
 </style>
