@@ -6,6 +6,7 @@ import { signalerErreur } from '@/services/suiviErreurs'
 
 const webtoons = ref<Webtoon[]>([])
 const loading = ref(false)
+const echec = ref(false)
 const currentPage = ref(1)
 const totalPages = ref(1)
 const itemsPerPage = ref(20)
@@ -34,38 +35,45 @@ const formatDate = (dateString?: string | Date | null): string => {
 }
 
 let demande = new AbortController()
+let derniereDemande = { url: '', page: 1 }
 
-const fetchWebtoons = async (page = 1) => {
+const charger = async () => {
   demande.abort()
   demande = new AbortController()
   const { signal } = demande
+  const { url, page } = derniereDemande
   loading.value = true
+  echec.value = false
   try {
-    const params = new URLSearchParams()
-    params.append('page', page.toString())
-    params.append('itemsPerPage', itemsPerPage.value.toString())
-    params.append('mode', 'admin')
-
-    if (searchFilters.value.id) params.append('id', searchFilters.value.id.trim())
-    if (searchFilters.value.title) params.append('title', searchFilters.value.title.trim())
-    if (searchFilters.value.onlyUnpublished) params.append('publish', 'false')
-
-    // Le listing des webtoons (fournisseur sur mesure de l'API) lit sortBy et sortOrder, pas order[…]
-    params.append('sortBy', sortKey.value)
-    params.append('sortOrder', sortOrder.value)
-
-    const { data } = await api.get<HydraCollection<Webtoon>>(`/webtoons?${params.toString()}`, {
-      signal,
-    })
+    const { data } = await api.get<HydraCollection<Webtoon>>(url, { signal })
     webtoons.value = data.member
 
     totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
     currentPage.value = page
   } catch (error) {
     signalerErreur(error)
+    if (!signal.aborted) echec.value = true
   } finally {
     if (!signal.aborted) loading.value = false
   }
+}
+
+const fetchWebtoons = (page = 1) => {
+  const params = new URLSearchParams()
+  params.append('page', page.toString())
+  params.append('itemsPerPage', itemsPerPage.value.toString())
+  params.append('mode', 'admin')
+
+  if (searchFilters.value.id) params.append('id', searchFilters.value.id.trim())
+  if (searchFilters.value.title) params.append('title', searchFilters.value.title.trim())
+  if (searchFilters.value.onlyUnpublished) params.append('publish', 'false')
+
+  // Le listing des webtoons (fournisseur sur mesure de l'API) lit sortBy et sortOrder, pas order[…]
+  params.append('sortBy', sortKey.value)
+  params.append('sortOrder', sortOrder.value)
+
+  derniereDemande = { url: `/webtoons?${params.toString()}`, page }
+  return charger()
 }
 
 const handleSearch = () => {
@@ -131,6 +139,11 @@ onMounted(() => fetchWebtoons())
 
     <div v-if="loading" class="loading">Chargement...</div>
 
+    <div v-else-if="echec" class="error-alert echec-liste" role="alert">
+      <span>La liste des webtoons n'a pas pu être chargée.</span>
+      <button type="button" class="btn btn-secondary" @click="charger">Réessayer</button>
+    </div>
+
     <table v-else class="admin-table">
       <thead>
         <tr>
@@ -174,7 +187,7 @@ onMounted(() => fetchWebtoons())
       </tbody>
     </table>
 
-    <div class="pagination" v-if="totalPages > 1">
+    <div class="pagination" v-if="totalPages > 1 && !echec">
       <button :disabled="loading || currentPage <= 1" @click="fetchWebtoons(currentPage - 1)">
         Précédent
       </button>
@@ -296,6 +309,13 @@ onMounted(() => fetchWebtoons())
 .pagination button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.echec-liste {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
 }
 .loading,
 .empty {

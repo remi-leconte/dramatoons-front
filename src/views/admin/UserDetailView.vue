@@ -29,8 +29,11 @@ const selectedRole = ref<string>('ROLE_USER')
 const suivis = ref<HydraCollection<Progress>>({ member: [], totalItems: 0 })
 const pageSuivis = ref(1)
 const chargementSuivis = ref(false)
+const echecSuivis = ref(false)
 const loading = ref(true)
-const saving = ref(false)
+const loadError = ref(false)
+const actionEnCours = ref(false)
+const messageEchec = ref('')
 
 const authStore = useAuthStore()
 const isAdmin = computed(() => authStore.isAdmin)
@@ -54,6 +57,7 @@ const getPrimaryRole = (roles: string[] = []): string => {
 }
 
 const chargerSuivis = async (page: number) => {
+  echecSuivis.value = false
   const { data } = await api.get<HydraCollection<Progress>>(
     `/webtoon_users?reader=/users/${userId}&page=${page}`,
   )
@@ -67,6 +71,7 @@ const changerPage = async (page: number) => {
     await chargerSuivis(page)
   } catch (error) {
     signalerErreur(error)
+    echecSuivis.value = true
   } finally {
     chargementSuivis.value = false
   }
@@ -83,13 +88,15 @@ const fetchData = async () => {
     await chargerSuivis(1)
   } catch (error) {
     signalerErreur(error)
+    loadError.value = true
   } finally {
     loading.value = false
   }
 }
 
 const handleUpdate = async () => {
-  saving.value = true
+  messageEchec.value = ''
+  actionEnCours.value = true
   try {
     const email = adresseOuNull(user.value.email)
     const emailChanged = (email ?? '') !== initialEmail.value
@@ -121,18 +128,18 @@ const handleUpdate = async () => {
   } catch (error) {
     signalerErreur(error)
     // Son propre login ou email se change depuis le profil, avec le mot de passe actuel
-    alert(
-      messageDuChamp(error, 'currentPassword')
-        ? 'Pour changer votre propre login ou email, passez par votre profil.'
-        : messageDuChamp(error, 'login') || 'Une erreur est survenue lors de la mise à jour.',
-    )
+    messageEchec.value = messageDuChamp(error, 'currentPassword')
+      ? 'Pour changer votre propre login ou email, passez par votre profil.'
+      : messageDuChamp(error, 'login') || 'Une erreur est survenue lors de la mise à jour.'
   } finally {
-    saving.value = false
+    actionEnCours.value = false
   }
 }
 
 const handleDelete = async () => {
   if (!confirm('Confirmer la suppression de cet utilisateur ?')) return
+  messageEchec.value = ''
+  actionEnCours.value = true
   try {
     await api.delete(`/users/${userId}`)
     router.push('/admin/users')
@@ -143,7 +150,9 @@ const handleDelete = async () => {
       isAxiosError<{ detail?: string }>(error) && error.response?.status === 403
         ? error.response.data?.detail
         : undefined
-    alert(detail ?? 'Une erreur est survenue lors de la suppression.')
+    messageEchec.value = detail ?? 'Une erreur est survenue lors de la suppression.'
+  } finally {
+    actionEnCours.value = false
   }
 }
 
@@ -156,6 +165,9 @@ onMounted(() => fetchData())
     <h1>Détail Utilisateur #{{ userId }}</h1>
 
     <div v-if="loading">Chargement...</div>
+    <div v-else-if="loadError" class="error-alert" role="alert">
+      Impossible de charger cet utilisateur.
+    </div>
 
     <template v-else>
       <form @submit.prevent="handleUpdate" class="detail-form">
@@ -200,9 +212,18 @@ onMounted(() => fetchData())
           <label>Dernière connexion :</label>
           <input :value="formatDate(user.lastLogin)" class="app-input-field" disabled />
         </div>
+        <div v-if="messageEchec" class="error-alert" role="alert">{{ messageEchec }}</div>
+
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary" :disabled="saving">Enregistrer</button>
-          <button type="button" class="btn btn-secondary danger" @click="handleDelete">
+          <button type="submit" class="btn btn-primary" :disabled="actionEnCours">
+            Enregistrer
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary danger"
+            :disabled="actionEnCours"
+            @click="handleDelete"
+          >
             Supprimer
           </button>
         </div>
@@ -237,10 +258,14 @@ onMounted(() => fetchData())
         </tbody>
       </table>
 
+      <div v-if="echecSuivis" class="error-alert echec-suivis" role="alert">
+        La page demandée n'a pas pu être chargée.
+      </div>
+
       <div v-if="suivis.view?.previous || suivis.view?.next" class="pagination">
         <button
           type="button"
-          :disabled="chargementSuivis || saving || !suivis.view.previous"
+          :disabled="chargementSuivis || actionEnCours || !suivis.view.previous"
           @click="changerPage(pageSuivis - 1)"
         >
           Précédent
@@ -248,7 +273,7 @@ onMounted(() => fetchData())
         <span>Page {{ pageSuivis }}</span>
         <button
           type="button"
-          :disabled="chargementSuivis || saving || !suivis.view.next"
+          :disabled="chargementSuivis || actionEnCours || !suivis.view.next"
           @click="changerPage(pageSuivis + 1)"
         >
           Suivant
@@ -332,8 +357,18 @@ onMounted(() => fetchData())
 .btn-secondary.danger {
   background: #8b0000;
 }
-.btn-secondary.danger:hover {
+.btn-secondary.danger:hover:not(:disabled) {
   background: #b20710;
+}
+.form-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.detail-form .error-alert {
+  margin-bottom: 0;
+}
+.echec-suivis {
+  margin-top: 1rem;
 }
 .admin-table {
   width: 100%;

@@ -11,6 +11,7 @@ const authStore = useAuthStore()
 
 const users = ref<User[]>([])
 const loading = ref(false)
+const echec = ref(false)
 const currentPage = ref(1)
 const totalPages = ref(1)
 const itemsPerPage = ref(20)
@@ -52,45 +53,53 @@ const formatDate = (dateString?: string | null): string => {
 }
 
 let demande = new AbortController()
+let derniereDemande = { url: '', page: 1 }
 
-const fetchUsers = async (page = 1) => {
+const charger = async () => {
   demande.abort()
   demande = new AbortController()
   const { signal } = demande
+  const { url, page } = derniereDemande
   loading.value = true
+  echec.value = false
   try {
-    const params = new URLSearchParams()
-    params.append('page', page.toString())
-    params.append('itemsPerPage', itemsPerPage.value.toString())
-
-    if (searchFilters.value.id) params.append('id', searchFilters.value.id.trim())
-    if (searchFilters.value.login) params.append('login', searchFilters.value.login.trim())
-    if (searchFilters.value.email) params.append('email', searchFilters.value.email.trim())
-    if (searchFilters.value.role) {
-      const roleMap: Record<string, string> = {
-        admin: 'ROLE_ADMIN',
-        modo: 'ROLE_MODO',
-        user: 'ROLE_USER',
-      }
-      const mappedRole = roleMap[searchFilters.value.role]
-      if (mappedRole) {
-        params.append('roles', mappedRole)
-      }
-    }
-
-    params.append(`order[${sortKey.value}]`, sortOrder.value)
-
-    const { data } = await api.get<HydraCollection<User>>(`/users?${params.toString()}`, { signal })
-
+    const { data } = await api.get<HydraCollection<User>>(url, { signal })
     users.value = data.member
 
     totalPages.value = Math.max(1, Math.ceil(data.totalItems / itemsPerPage.value))
     currentPage.value = page
   } catch (error) {
     signalerErreur(error)
+    if (!signal.aborted) echec.value = true
   } finally {
     if (!signal.aborted) loading.value = false
   }
+}
+
+const fetchUsers = (page = 1) => {
+  const params = new URLSearchParams()
+  params.append('page', page.toString())
+  params.append('itemsPerPage', itemsPerPage.value.toString())
+
+  if (searchFilters.value.id) params.append('id', searchFilters.value.id.trim())
+  if (searchFilters.value.login) params.append('login', searchFilters.value.login.trim())
+  if (searchFilters.value.email) params.append('email', searchFilters.value.email.trim())
+  if (searchFilters.value.role) {
+    const roleMap: Record<string, string> = {
+      admin: 'ROLE_ADMIN',
+      modo: 'ROLE_MODO',
+      user: 'ROLE_USER',
+    }
+    const mappedRole = roleMap[searchFilters.value.role]
+    if (mappedRole) {
+      params.append('roles', mappedRole)
+    }
+  }
+
+  params.append(`order[${sortKey.value}]`, sortOrder.value)
+
+  derniereDemande = { url: `/users?${params.toString()}`, page }
+  return charger()
 }
 
 const handleSearch = () => fetchUsers(1)
@@ -201,6 +210,11 @@ onMounted(() => fetchUsers())
 
     <div v-if="loading" class="loading">Chargement...</div>
 
+    <div v-else-if="echec" class="error-alert echec-liste" role="alert">
+      <span>La liste des utilisateurs n'a pas pu être chargée.</span>
+      <button type="button" class="btn btn-secondary" @click="charger">Réessayer</button>
+    </div>
+
     <table v-else class="admin-table">
       <thead>
         <tr>
@@ -281,7 +295,7 @@ onMounted(() => fetchUsers())
       </tbody>
     </table>
 
-    <div class="pagination" v-if="totalPages > 1">
+    <div class="pagination" v-if="totalPages > 1 && !echec">
       <button :disabled="loading || currentPage <= 1" @click="fetchUsers(currentPage - 1)">
         Précédent
       </button>
@@ -442,6 +456,13 @@ onMounted(() => fetchUsers())
 .pagination button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.echec-liste {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
 }
 .loading,
 .empty {
