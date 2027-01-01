@@ -207,6 +207,22 @@ describe("WebtoonDetailView (couverture retirée à la demande d'un ayant droit)
     expect(vue.find('img').exists()).toBe(true)
   })
 
+  it('une levée terminée après le passage à une autre fiche ne débloque pas celle-ci', async () => {
+    let terminer: (reponse: unknown) => void = () => {}
+    vi.mocked(api.delete).mockReturnValue(new Promise((resolve) => (terminer = resolve)))
+    const vue = await ouvrir({ coverBlockedAt: BLOQUEE }, 'ROLE_ADMIN')
+    await cliquer(vue, AUTORISER)
+
+    route.params.id = '2'
+    await flushPromises()
+    terminer({})
+    await flushPromises()
+
+    expect(vue.text()).toContain('Détail Webtoon #2')
+    expect(vue.text()).toContain('Couverture retirée le 01/12/2026')
+    expect(vue.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('oublie une image refusée : l’enregistrement suivant part sans elle', async () => {
     vi.mocked(api.post).mockRejectedValue(
       new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
@@ -266,6 +282,23 @@ describe('WebtoonDetailView (webtoons qui ont un titre en commun)', () => {
     await flushPromises()
 
     expect(vue.findAll('.homonymes a').map((a) => a.text())).toEqual(['Tower (#6)'])
+  })
+
+  it('n’affiche pas l’échec de la vérification d’une fiche quittée', async () => {
+    let echouer: (erreur: Error) => void = () => {}
+    homonymes = (url) =>
+      url === '/webtoons/1/homonymes'
+        ? new Promise((_, reject) => (echouer = reject))
+        : Promise.resolve({ data: { member: [] } })
+    const vue = await ouvrir()
+
+    route.params.id = '2'
+    await flushPromises()
+    echouer(new Error('réseau coupé'))
+    await flushPromises()
+
+    expect(vue.find('form').exists()).toBe(true)
+    expect(vue.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('en passant à une autre fiche, retire l’avertissement de la précédente', async () => {
