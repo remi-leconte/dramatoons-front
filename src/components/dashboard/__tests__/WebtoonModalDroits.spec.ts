@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useWebtoonsStore } from '@/stores/webtoons'
@@ -245,6 +246,59 @@ describe('WebtoonModal (droits de modification du webtoon)', () => {
     const terminee = afficher(webtoon({ status: 'completed' }), AUTRE, ['ROLE_MODO'])
     expect(terminee.text()).toContain('Série terminée')
     expect(interrupteur(terminee, 'Série terminée')).toBe(false)
+  })
+})
+
+describe('WebtoonModal (couverture bloquée à la demande d’un ayant droit)', () => {
+  const bloque = () => webtoon({ canEdit: true, coverBlockedAt: '2026-12-01T10:00:00+00:00' })
+
+  it('le créateur modifie le webtoon, mais ne peut ni envoyer de couverture ni le supprimer', () => {
+    const vue = afficher(bloque())
+
+    expect(vue.text()).toContain('Couverture retirée le 01/12/2026')
+    expect(vue.find('input[type="file"]').exists()).toBe(false)
+    expect(modifiable(vue)).toEqual({ ...TOUT, suppression: false })
+  })
+
+  it.each([
+    ['un modérateur', 'ROLE_MODO', false],
+    ['un administrateur', 'ROLE_ADMIN', true],
+  ])('le créateur est %s (%s) : suppression proposée, %s', (_, role, attendu) => {
+    expect(modifiable(afficher(bloque(), CREATEUR, [role])).suppression).toBe(attendu)
+  })
+
+  it('une couverture bloquée pendant que la fenêtre est ouverte remplace l’envoi par le message', async () => {
+    const vue = afficher(webtoon({ canEdit: true }))
+    expect(vue.find('input[type="file"]').exists()).toBe(true)
+
+    await vue.setProps({ webtoon: bloque() })
+
+    expect(vue.text()).toContain('Couverture retirée le 01/12/2026')
+    expect(vue.find('input[type="file"]').exists()).toBe(false)
+  })
+
+  it('un envoi refusé parce que la couverture vient d’être bloquée en donne la raison, et oublie l’image choisie', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:apercu' })
+    const raison = 'La couverture de ce webtoon a été retirée à la demande d’un ayant droit.'
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 422,
+        data: { violations: [{ propertyPath: 'file', message: raison }] },
+      } as AxiosResponse),
+    )
+    const vue = afficher(webtoon({ canEdit: true }))
+    const champ = vue.get('input[type="file"]')
+    Object.defineProperty(champ.element, 'files', {
+      value: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })],
+    })
+
+    await champ.trigger('change')
+    await flushPromises()
+
+    expect(vue.get('.error-alert').text()).toBe(raison)
+    expect(vue.find('img[src="blob:apercu"]').exists()).toBe(false)
+    vi.unstubAllGlobals()
   })
 })
 

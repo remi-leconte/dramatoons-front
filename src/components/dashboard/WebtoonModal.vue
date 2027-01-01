@@ -19,6 +19,7 @@ import { createDefaultWebtoon } from '@/types/webtoon'
 import WebtoonCoverUploader from './../modal/WebtoonCoverUploader.vue'
 import WebtoonUserProgressForm from './../modal/WebtoonUserProgressForm.vue'
 import { signalerErreur } from '@/services/suiviErreurs'
+import { messageDuChamp } from '@/services/validation'
 
 const props = defineProps({
   webtoon: {
@@ -50,6 +51,7 @@ const isSaving = ref(false)
 const isCreating = computed(() => isSaving.value && !isEditMode.value)
 const errorMessage = ref('')
 const selectedFile = ref<File | null>(null)
+const coverUploader = ref<InstanceType<typeof WebtoonCoverUploader> | null>(null)
 const isEditingTitle = ref(false)
 const titleInputRef = ref<HTMLInputElement | null>(null)
 
@@ -81,7 +83,10 @@ watch(bannerUrl, () => {
 
 // Calculé par l'API, qui voit tous les suivis (« Pas intéressé » compris), contrairement à readersCount
 const canEdit = computed(() => !isEditMode.value || localWebtoon.value?.canEdit === true)
-const canDelete = computed(() => isEditMode.value && canEdit.value)
+const canDelete = computed(
+  () =>
+    isEditMode.value && canEdit.value && (!localWebtoon.value?.coverBlockedAt || authStore.isAdmin),
+)
 const canAdminister = computed(() => isModo.value && !!localWebtoon.value?.id)
 
 const { exigerEmailValide } = useEmailValide()
@@ -105,6 +110,7 @@ const copyOf = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 
 const takeComputedFields = (target: Webtoon, source: Webtoon) => {
   target.image = source.image
+  target.coverBlockedAt = source.coverBlockedAt
   target.updated = source.updated
   target.averageRating = source.averageRating
   target.readersCount = source.readersCount
@@ -502,7 +508,8 @@ const handleCoverSelected = async (file: File) => {
       if (id !== undefined) echange.modifier(id, { image, updated })
     } catch (e) {
       signalerErreur(e)
-      errorMessage.value = "Erreur lors de l'envoi de l'image."
+      coverUploader.value?.oublierFichier()
+      errorMessage.value = messageDuChamp(e, 'file') || "Erreur lors de l'envoi de l'image."
     } finally {
       isSaving.value = false
     }
@@ -548,7 +555,9 @@ const deleteWebtoon = async () => {
 
       <div v-if="localWebtoon" class="modal-content">
         <WebtoonCoverUploader
+          ref="coverUploader"
           :image-url="bannerUrl"
+          :blocked-at="localWebtoon.coverBlockedAt"
           :title="localWebtoon.title.title"
           :is-editable="canEdit"
           :disabled="isCreating"
