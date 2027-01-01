@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import WebtoonDetailView from '@/views/admin/WebtoonDetailView.vue'
 import WebtoonCoverUploader from '@/components/modal/WebtoonCoverUploader.vue'
@@ -9,7 +10,12 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>(), post: vi.fn<AppelApi>() },
+  default: {
+    get: vi.fn<AppelApi>(),
+    patch: vi.fn<AppelApi>(),
+    post: vi.fn<AppelApi>(),
+    delete: vi.fn<AppelApi>(),
+  },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
 }))
 // Réactive, comme celle de Vue Router : la vue réutilisée doit suivre un changement d'id
@@ -17,9 +23,10 @@ const route = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
   return reactive({ params: { id: '1' } })
 })
+const naviguer = vi.hoisted(() => vi.fn<(chemin: string) => void>())
 vi.mock('vue-router', () => ({
   useRoute: () => route,
-  useRouter: () => ({ push: vi.fn<() => void>() }),
+  useRouter: () => ({ push: naviguer }),
 }))
 
 const UPDATED = '2026-11-22T10:00:00+00:00'
@@ -179,6 +186,155 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
     })
   })
 
+  describe('échec d’une action', () => {
+    const alerte = vi.fn<(message: string) => void>()
+    const echecAffiche = (vue: VueWrapper) => vue.get('form [role="alert"]').text()
+    const titre = (vue: VueWrapper) =>
+      (vue.get('input.app-input-field').element as HTMLInputElement).value
+    const choisirCouverture = (vue: VueWrapper) =>
+      vue.getComponent(WebtoonCoverUploader).vm.$emit('file-selected', new File(['x'], 'c.jpg'))
+    const refus = (champ: string, message: string) =>
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 422,
+        data: { violations: [{ propertyPath: champ, message }] },
+      } as AxiosResponse)
+
+    async function enregistrer(vue: VueWrapper) {
+      await vue.get('input.app-input-field').setValue('Titre saisi')
+      await vue.get('form').trigger('submit')
+      await flushPromises()
+    }
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.stubGlobal('alert', alerte)
+      vi.stubGlobal('confirm', () => true)
+      simulerApi()
+    })
+
+    it('dit que rien n’est enregistré, et garde la saisie', async () => {
+      vi.mocked(api.patch).mockRejectedValue(new Error('réseau coupé'))
+      const vue = await ouvrir()
+      await enregistrer(vue)
+
+      expect(echecAffiche(vue)).toBe("Les modifications n'ont pas été enregistrées.")
+      expect(titre(vue)).toBe('Titre saisi')
+      expect(alerte).not.toHaveBeenCalled()
+    })
+
+    it('dit que rien n’est enregistré quand la couverture échoue, avec la raison de l’API', async () => {
+      vi.mocked(api.post).mockRejectedValue(refus('file', "L'image doit être au format JPEG."))
+      const vue = await ouvrir()
+      choisirCouverture(vue)
+      await enregistrer(vue)
+
+      expect(echecAffiche(vue)).toBe(
+        "Les modifications n'ont pas été enregistrées. L'image doit être au format JPEG.",
+      )
+      expect(api.patch).not.toHaveBeenCalled()
+    })
+
+    it('dit que seule la couverture est enregistrée, avec la raison de l’API', async () => {
+      vi.mocked(api.patch).mockRejectedValue(refus('title.title', 'Le titre est obligatoire.'))
+      const vue = await ouvrir()
+      choisirCouverture(vue)
+      await enregistrer(vue)
+
+      expect(echecAffiche(vue)).toBe(
+        'La couverture a été enregistrée, mais pas les autres modifications. Le titre est obligatoire.',
+      )
+      expect(titre(vue)).toBe('Titre saisi')
+    })
+
+    it('dit que le webtoon n’est pas supprimé, et reste sur la fiche', async () => {
+      vi.mocked(api.delete).mockRejectedValue(new Error('réseau coupé'))
+      const vue = await ouvrir()
+      await vue.get('button.danger').trigger('click')
+      await flushPromises()
+
+      expect(echecAffiche(vue)).toBe("Le webtoon n'a pas été supprimé.")
+      expect(titre(vue)).toBe('Solo')
+      expect(naviguer).not.toHaveBeenCalled()
+    })
+
+    it('revient à la liste après une suppression réussie', async () => {
+      const vue = await ouvrir()
+      await vue.get('button.danger').trigger('click')
+      await flushPromises()
+
+      expect(api.delete).toHaveBeenCalledExactlyOnceWith('/webtoons/1')
+      expect(naviguer).toHaveBeenCalledExactlyOnceWith('/admin/webtoons')
+    })
+
+    it('annonce un enregistrement réussi comme avant, et efface l’ancien échec', async () => {
+      vi.mocked(api.patch).mockRejectedValueOnce(new Error('réseau coupé'))
+      const vue = await ouvrir()
+      await enregistrer(vue)
+      await enregistrer(vue)
+
+      expect(alerte).toHaveBeenCalledExactlyOnceWith('Modifications enregistrées.')
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
+    })
+
+    it.each([
+      ['un enregistrement', 'patch' as const, 'form', 'submit'],
+      ['une suppression', 'delete' as const, 'button.danger', 'click'],
+    ])(
+      'grise « Enregistrer » et « Supprimer » pendant %s, efface l’ancien message, et les rend après l’échec',
+      async (_, methode, selecteur, evenement) => {
+        const vue = await ouvrir()
+        const grises = () =>
+          vue.findAll('.form-actions button').map((b) => b.attributes('disabled') !== undefined)
+        vi.mocked(api[methode]).mockRejectedValueOnce(new Error('réseau coupé'))
+        await vue.get(selecteur).trigger(evenement)
+        await flushPromises()
+        expect(echecAffiche(vue)).not.toBe('')
+
+        let echouer: (raison: Error) => void = () => {}
+        vi.mocked(api[methode]).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
+        await vue.get(selecteur).trigger(evenement)
+        expect(grises()).toEqual([true, true])
+        expect(vue.find('[role="alert"]').exists()).toBe(false)
+
+        echouer(new Error('réseau coupé'))
+        await flushPromises()
+        expect(grises()).toEqual([false, false])
+        expect(echecAffiche(vue)).not.toBe('')
+      },
+    )
+
+    it.each([
+      ['enregistrement', 'patch' as const, 'form', 'submit'],
+      ['suppression', 'delete' as const, 'button.danger', 'click'],
+    ])(
+      'n’affiche pas l’échec reçu après être passé à un autre webtoon (%s)',
+      async (_, methode, selecteur, evenement) => {
+        let echouer: (raison: Error) => void = () => {}
+        vi.mocked(api[methode]).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
+        const vue = await ouvrir()
+        await vue.get(selecteur).trigger(evenement)
+
+        route.params.id = '2'
+        await flushPromises()
+        echouer(new Error('réseau coupé'))
+        await flushPromises()
+        expect(vue.find('form').exists()).toBe(true)
+        expect(vue.find('[role="alert"]').exists()).toBe(false)
+      },
+    )
+
+    it('efface l’échec d’un webtoon en passant à un autre', async () => {
+      vi.mocked(api.patch).mockRejectedValue(new Error('réseau coupé'))
+      const vue = await ouvrir()
+      await enregistrer(vue)
+      expect(echecAffiche(vue)).not.toBe('')
+
+      route.params.id = '2'
+      await flushPromises()
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
+    })
+  })
+
   describe('pages du tableau des suivis', () => {
     const suivi = (id: number) => ({ id, state: 'reading', bookmark: id })
     const page1 = { member: [suivi(1)], totalItems: 201, view: { next: '/suite' } }
@@ -245,6 +401,37 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       expect(vue.text()).toContain('Page 1')
     })
 
+    it('grise les boutons pendant une suppression, et les rend après son échec', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.stubGlobal('confirm', () => true)
+      let echouer: (raison: Error) => void = () => {}
+      vi.mocked(api.delete).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
+      const vue = await ouvrir()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      await vue.get('button.danger').trigger('click')
+      expect(grises(vue)).toEqual([true, true])
+
+      echouer(new Error('réseau coupé'))
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+    })
+
+    it('n’affiche pas l’échec d’une page demandée pour un webtoon quitté', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      let echouer: (raison: Error) => void = () => {}
+      repondrePage2 = () => new Promise((_, reject) => (echouer = reject))
+      const vue = await ouvrir()
+      await bouton(vue, 'Suivant').trigger('click')
+
+      route.params.id = '2'
+      await flushPromises()
+      echouer(new Error('réseau coupé'))
+      await flushPromises()
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
+    })
+
     it('n’affiche aucun bouton de page quand tout tient sur une page', async () => {
       simulerApi(undefined, [suivi(1)])
       const vue = await ouvrir()
@@ -252,7 +439,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       expect(vue.find('.pagination').exists()).toBe(false)
     })
 
-    it('grise les boutons pendant le chargement, et garde la page affichée après un échec', async () => {
+    it('grise les boutons pendant le chargement, et garde la page affichée après un échec, avec un message', async () => {
       const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
       let echouer: (raison: Error) => void = () => {}
       repondrePage3 = () => new Promise((_, reject) => (echouer = reject))
@@ -269,7 +456,13 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       expect(grises(vue)).toEqual([false, false])
       expect(vue.text()).toContain('Page 2')
       expect(vue.get('tbody').text()).toContain('202')
+      expect(vue.get('.admin-table + [role="alert"]').text()).toBe(
+        "La page demandée n'a pas pu être chargée.",
+      )
       expect(erreur).toHaveBeenCalled()
+
+      await bouton(vue, 'Précédent').trigger('click')
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
       erreur.mockRestore()
     })
 

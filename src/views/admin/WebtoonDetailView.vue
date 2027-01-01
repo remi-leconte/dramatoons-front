@@ -8,6 +8,7 @@ import { coverUrl } from '../../services/cover'
 import { useAuthStore } from '@/stores/auth'
 import WebtoonCoverUploader from '../../components/modal/WebtoonCoverUploader.vue'
 import { signalerErreur } from '@/services/suiviErreurs'
+import { messageDuChamp } from '@/services/validation'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,9 +25,11 @@ const webtoon = ref<Webtoon>({
 const suivis = ref<HydraCollection<Progress>>({ member: [], totalItems: 0 })
 const pageSuivis = ref(1)
 const chargementSuivis = ref(false)
+const echecSuivis = ref(false)
 const loading = ref(true)
 const loadError = ref(false)
-const saving = ref(false)
+const actionEnCours = ref(false)
+const messageEchec = ref('')
 const selectedFile = ref<File | null>(null)
 
 const formatDate = (dateString?: string | null): string => {
@@ -43,6 +46,7 @@ const formatDate = (dateString?: string | null): string => {
 
 const chargerSuivis = async (page: number) => {
   const id = webtoonId.value
+  echecSuivis.value = false
   const { data } = await api.get<HydraCollection<Progress>>(
     `/webtoon_users?webtoon=/webtoons/${id}&page=${page}`,
   )
@@ -58,6 +62,7 @@ const changerPage = async (page: number) => {
     await chargerSuivis(page)
   } catch (error) {
     signalerErreur(error)
+    if (id === webtoonId.value) echecSuivis.value = true
   } finally {
     if (id === webtoonId.value) chargementSuivis.value = false
   }
@@ -97,7 +102,9 @@ const handleUpdate = async () => {
     publish: webtoon.value.publish,
   }
 
-  saving.value = true
+  let couvertureEnregistree = false
+  messageEchec.value = ''
+  actionEnCours.value = true
   try {
     if (file) {
       const formData = new FormData()
@@ -105,6 +112,7 @@ const handleUpdate = async () => {
       await api.post(`/webtoons/${id}/cover`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
+      couvertureEnregistree = true
     }
 
     await api.patch(`/webtoons/${id}`, payload)
@@ -115,18 +123,30 @@ const handleUpdate = async () => {
     selectedFile.value = null
   } catch (error) {
     signalerErreur(error)
+    if (id !== webtoonId.value) return
+    const constat = couvertureEnregistree
+      ? 'La couverture a été enregistrée, mais pas les autres modifications.'
+      : "Les modifications n'ont pas été enregistrées."
+    const raison = messageDuChamp(error, 'file') || messageDuChamp(error, 'title.title')
+    messageEchec.value = raison ? `${constat} ${raison}` : constat
   } finally {
-    saving.value = false
+    actionEnCours.value = false
   }
 }
 
 const handleDelete = async () => {
   if (!confirm('Confirmer la suppression de ce webtoon ?')) return
+  const id = webtoonId.value
+  messageEchec.value = ''
+  actionEnCours.value = true
   try {
-    await api.delete(`/webtoons/${webtoonId.value}`)
+    await api.delete(`/webtoons/${id}`)
     router.push('/admin/webtoons')
   } catch (error) {
     signalerErreur(error)
+    if (id === webtoonId.value) messageEchec.value = "Le webtoon n'a pas été supprimé."
+  } finally {
+    actionEnCours.value = false
   }
 }
 
@@ -138,6 +158,7 @@ watch(
     suivis.value = { member: [], totalItems: 0 }
     chargementSuivis.value = false
     selectedFile.value = null
+    messageEchec.value = ''
     fetchData()
   },
   { immediate: true },
@@ -200,9 +221,18 @@ watch(
           <input :value="formatDate(webtoon.updated)" class="app-input-field" disabled />
         </div>
 
+        <div v-if="messageEchec" class="error-alert" role="alert">{{ messageEchec }}</div>
+
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary" :disabled="saving">Enregistrer</button>
-          <button type="button" class="btn btn-secondary danger" @click="handleDelete">
+          <button type="submit" class="btn btn-primary" :disabled="actionEnCours">
+            Enregistrer
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary danger"
+            :disabled="actionEnCours"
+            @click="handleDelete"
+          >
             Supprimer
           </button>
         </div>
@@ -242,10 +272,14 @@ watch(
         </tbody>
       </table>
 
+      <div v-if="echecSuivis" class="error-alert echec-suivis" role="alert">
+        La page demandée n'a pas pu être chargée.
+      </div>
+
       <div v-if="suivis.view?.previous || suivis.view?.next" class="pagination">
         <button
           type="button"
-          :disabled="chargementSuivis || saving || !suivis.view.previous"
+          :disabled="chargementSuivis || actionEnCours || !suivis.view.previous"
           @click="changerPage(pageSuivis - 1)"
         >
           Précédent
@@ -253,7 +287,7 @@ watch(
         <span>Page {{ pageSuivis }}</span>
         <button
           type="button"
-          :disabled="chargementSuivis || saving || !suivis.view.next"
+          :disabled="chargementSuivis || actionEnCours || !suivis.view.next"
           @click="changerPage(pageSuivis + 1)"
         >
           Suivant
@@ -321,8 +355,18 @@ watch(
   background: #8b0000;
   color: #fff;
 }
-.btn-secondary.danger:hover {
+.btn-secondary.danger:hover:not(:disabled) {
   background: #b20710;
+}
+.form-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.detail-form .error-alert {
+  margin-bottom: 0;
+}
+.echec-suivis {
+  margin-top: 1rem;
 }
 .admin-table {
   width: 100%;

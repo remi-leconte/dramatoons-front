@@ -149,7 +149,7 @@ describe('WebtoonListView (demandes pendant un chargement)', () => {
     )
   })
 
-  it('grise « Précédent » et « Suivant » pendant le chargement, et les rend après une réponse ou un échec', async () => {
+  it('grise « Précédent » et « Suivant » pendant le chargement, et les rend après une réponse', async () => {
     const { demandes, vue } = await preparer()
     expect(boutonsDePage(vue)).toEqual([false, false])
 
@@ -158,11 +158,78 @@ describe('WebtoonListView (demandes pendant un chargement)', () => {
     demandes[2]!.repondre(page(3, 'troisieme', 100))
     await flushPromises()
     expect(boutonsDePage(vue)).toEqual([false, false])
+  })
 
-    await vue.findAll('.pagination button')[1]!.trigger('click')
-    expect(boutonsDePage(vue)).toEqual([true, true])
-    demandes[3]!.echouer(new Error('panne'))
-    await flushPromises()
-    expect(boutonsDePage(vue)).toEqual([false, false])
+  describe('échec du chargement', () => {
+    const message = "La liste des webtoons n'a pas pu être chargée."
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    it('à l’ouverture, le dit au lieu d’annoncer une liste vide, et « Réessayer » la charge', async () => {
+      const { demandes, get } = demandesEnAttente()
+      vi.mocked(api.get).mockImplementation(get)
+      const vue = mount(WebtoonListView, { global: { stubs: { RouterLink: true } } })
+      demandes[0]!.echouer(new Error('panne'))
+      await flushPromises()
+
+      expect(vue.get('[role="alert"]').text()).toContain(message)
+      expect(vue.text()).not.toContain('Aucun webtoon')
+      expect(vue.find('table').exists()).toBe(false)
+
+      await vue.get('[role="alert"] button').trigger('click')
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
+      demandes[1]!.repondre(page(1, 'premier', 1))
+      await flushPromises()
+      expect(vue.get('tbody').text()).toContain('premier')
+    })
+
+    it.each([
+      [
+        'de page',
+        (vue: ReturnType<typeof mount>) => vue.findAll('.pagination button')[1]!.trigger('click'),
+      ],
+      ['de tri', (vue: ReturnType<typeof mount>) => vue.get('th.sortable').trigger('click')],
+      ['de filtre', (vue: ReturnType<typeof mount>) => vue.get('form').trigger('submit')],
+    ])('après un changement %s, remplace l’ancienne liste et ses pages', async (_, changer) => {
+      const { demandes, vue } = await preparer()
+      await changer(vue)
+      demandes[2]!.echouer(new Error('panne'))
+      await flushPromises()
+
+      expect(vue.get('[role="alert"]').text()).toContain(message)
+      expect(vue.text()).not.toContain('deuxieme')
+      expect(vue.find('table').exists()).toBe(false)
+      expect(vue.find('.pagination').exists()).toBe(false)
+    })
+
+    it('« Réessayer » renvoie la même demande, même si un filtre a été saisi depuis', async () => {
+      const { demandes, vue } = await preparer()
+      await vue.findAll('.pagination button')[1]!.trigger('click')
+      demandes[2]!.echouer(new Error('panne'))
+      await flushPromises()
+
+      await vue.get('input[placeholder="Titre..."]').setValue('saisi')
+      await vue.get('[role="alert"] button').trigger('click')
+      expect(demandes[3]!.url).toBe(demandes[2]!.url)
+      demandes[3]!.repondre(page(3, 'troisieme', 100))
+      await flushPromises()
+
+      expect(vue.get('.pagination').text()).toContain('3 / 5')
+      const champ = vue.get('input[placeholder="Titre..."]').element as HTMLInputElement
+      expect(champ.value).toBe('saisi')
+    })
+
+    it('ne dit rien pour une demande remplacée par une autre', async () => {
+      const { demandes, vue } = await preparer()
+      await vue.get('form').trigger('submit')
+      await vue.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(demandes[2]!.signal?.aborted).toBe(true)
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
+      expect(vue.find('.loading').exists()).toBe(true)
+    })
   })
 })

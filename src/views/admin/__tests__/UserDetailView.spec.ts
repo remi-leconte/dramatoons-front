@@ -18,12 +18,14 @@ vi.mock('@/services/api', () => ({
     delete: vi.fn<AppelApi>(),
   },
 }))
+const naviguer = vi.hoisted(() => vi.fn<(chemin: string) => void>())
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '4' } }),
-  useRouter: () => ({ push: vi.fn<() => void>() }),
+  useRouter: () => ({ push: naviguer }),
 }))
 
 const alerte = vi.fn<(message: string) => void>()
+const echecAffiche = (vue: VueWrapper) => vue.get('form [role="alert"]').text()
 
 async function afficher(
   suivis: unknown[] = [],
@@ -83,9 +85,10 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     await vue.get('form').trigger('submit')
     await flushPromises()
 
-    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+    expect(echecAffiche(vue)).toBe(
       'Pour changer votre propre login ou email, passez par votre profil.',
     )
+    expect(alerte).not.toHaveBeenCalled()
   })
 
   it('un compte sans email se modifie : champ non obligatoire, email envoyé null, aucun email de vérification annoncé', async () => {
@@ -164,9 +167,10 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     await vue.get('form').trigger('submit')
     await flushPromises()
 
-    expect(alerte).toHaveBeenCalledExactlyOnceWith(
+    expect(echecAffiche(vue)).toBe(
       "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).",
     )
+    expect(alerte).not.toHaveBeenCalled()
   })
 
   it('affiche l’adresse en attente du compte avec sa mention, à part de son email', async () => {
@@ -225,8 +229,11 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     await vue.get('form').trigger('submit')
     await flushPromises()
 
-    expect(alerte).toHaveBeenCalledWith('Une erreur est survenue lors de la mise à jour.')
-    expect(alerte).toHaveBeenCalledTimes(1)
+    expect(echecAffiche(vue)).toBe('Une erreur est survenue lors de la mise à jour.')
+    expect(alerte).not.toHaveBeenCalled()
+    expect((vue.get('input[type="email"]').element as HTMLInputElement).value).toBe(
+      'nouveau@dramatoons.test',
+    )
     expect(api.post).not.toHaveBeenCalled()
   })
 
@@ -265,11 +272,24 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
       await vue.get('form').trigger('submit')
       await flushPromises()
 
-      expect(alerte).toHaveBeenCalledWith(
+      expect(echecAffiche(vue)).toBe(
         'Pour changer votre propre login ou email, passez par votre profil.',
       )
+      expect(alerte).not.toHaveBeenCalled()
     },
   )
+
+  it('revient à la liste après une suppression réussie', async () => {
+    vi.stubGlobal('confirm', () => true)
+    const vue = await afficher()
+
+    await vue.get('button.danger').trigger('click')
+    await flushPromises()
+
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith('/users/4')
+    expect(naviguer).toHaveBeenCalledExactlyOnceWith('/admin/users')
+    expect(vue.find('[role="alert"]').exists()).toBe(false)
+  })
 
   it('affiche le message de l’API quand elle refuse la suppression', async () => {
     vi.stubGlobal('confirm', () => true)
@@ -285,7 +305,8 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     await vue.get('button.danger').trigger('click')
     await flushPromises()
 
-    expect(alerte).toHaveBeenCalledWith(message)
+    expect(echecAffiche(vue)).toBe(message)
+    expect(alerte).not.toHaveBeenCalled()
   })
 
   it('garde le message du site pour une autre erreur de suppression que le refus', async () => {
@@ -301,8 +322,55 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     await vue.get('button.danger').trigger('click')
     await flushPromises()
 
-    expect(alerte).toHaveBeenCalledWith('Une erreur est survenue lors de la suppression.')
+    expect(echecAffiche(vue)).toBe('Une erreur est survenue lors de la suppression.')
+    expect(alerte).not.toHaveBeenCalled()
   })
+
+  it.each([['/users/'], ['/webtoon_users']])(
+    'dit que la fiche ne se charge pas, sans formulaire vide (échec de %s)',
+    async (adresse) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.get).mockImplementation(async (url: unknown) => {
+        if (String(url).startsWith(adresse)) throw new Error('réseau coupé')
+        return { data: { id: 4, login: 'lecteur', roles: ['ROLE_USER'] } }
+      })
+      const vue = mount(UserDetailView, { global: { stubs: { RouterLink: true } } })
+      await flushPromises()
+
+      expect(vue.get('[role="alert"]').text()).toBe('Impossible de charger cet utilisateur.')
+      expect(vue.find('form').exists()).toBe(false)
+      expect(vue.find('table').exists()).toBe(false)
+    },
+  )
+
+  it.each([
+    ['un enregistrement', 'patch' as const, 'form', 'submit'],
+    ['une suppression', 'delete' as const, 'button.danger', 'click'],
+  ])(
+    'grise « Enregistrer » et « Supprimer » pendant %s, efface l’ancien message, et les rend après l’échec',
+    async (_, methode, selecteur, evenement) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.stubGlobal('confirm', () => true)
+      const vue = await afficher()
+      const grises = () =>
+        vue.findAll('.form-actions button').map((b) => b.attributes('disabled') !== undefined)
+      vi.mocked(api[methode]).mockRejectedValueOnce(new Error('réseau coupé'))
+      await vue.get(selecteur).trigger(evenement)
+      await flushPromises()
+      expect(echecAffiche(vue)).not.toBe('')
+
+      let echouer: (raison: Error) => void = () => {}
+      vi.mocked(api[methode]).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
+      await vue.get(selecteur).trigger(evenement)
+      expect(grises()).toEqual([true, true])
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
+
+      echouer(new Error('réseau coupé'))
+      await flushPromises()
+      expect(grises()).toEqual([false, false])
+      expect(echecAffiche(vue)).not.toBe('')
+    },
+  )
 
   it('grise le rôle sur sa propre fiche, avec un message, et ne l’envoie pas', async () => {
     useAuthStore().setUser({ id: 4, login: 'lecteur', roles: ['ROLE_ADMIN'], verified: true })
@@ -424,13 +492,30 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
       expect(vue.text()).toContain('Page 1')
     })
 
+    it('grise les boutons pendant une suppression, et les rend après son échec', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.stubGlobal('confirm', () => true)
+      let echouer: (raison: Error) => void = () => {}
+      vi.mocked(api.delete).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
+      const vue = await ouvrirPagine()
+      await bouton(vue, 'Suivant').trigger('click')
+      await flushPromises()
+
+      await vue.get('button.danger').trigger('click')
+      expect(grises(vue)).toEqual([true, true])
+
+      echouer(new Error('réseau coupé'))
+      await flushPromises()
+      expect(grises(vue)).toEqual([false, false])
+    })
+
     it('n’affiche aucun bouton de page quand tout tient sur une page', async () => {
       const vue = await afficher([suivi(1)])
 
       expect(vue.find('.pagination').exists()).toBe(false)
     })
 
-    it('grise les boutons pendant le chargement, et garde la page affichée après un échec', async () => {
+    it('grise les boutons pendant le chargement, et garde la page affichée après un échec, avec un message', async () => {
       const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
       let echouer: (raison: Error) => void = () => {}
       repondrePage3 = () => new Promise((_, reject) => (echouer = reject))
@@ -447,7 +532,13 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
       expect(grises(vue)).toEqual([false, false])
       expect(vue.text()).toContain('Page 2')
       expect(vue.get('tbody').text()).toContain('202')
+      expect(vue.get('.admin-table + [role="alert"]').text()).toBe(
+        "La page demandée n'a pas pu être chargée.",
+      )
       expect(erreur).toHaveBeenCalled()
+
+      await bouton(vue, 'Précédent').trigger('click')
+      expect(vue.find('[role="alert"]').exists()).toBe(false)
       erreur.mockRestore()
     })
 
