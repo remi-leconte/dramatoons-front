@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import DashboardView from '@/views/DashboardView.vue'
+import BoutonsAdministration from '@/components/BoutonsAdministration.vue'
 import WebtoonCard from '@/components/dashboard/WebtoonCard.vue'
 import DashboardFilterBar from '@/components/dashboard/DashboardFilterBar.vue'
 import DashboardHeader from '@/components/dashboard/DashboardHeader.vue'
@@ -127,6 +128,14 @@ describe('DashboardView (chargement des pages suivantes)', () => {
 
     expect(appelsWebtoons()).toHaveLength(1)
     expect(vue.findAllComponents(WebtoonCard)).toHaveLength(1)
+  })
+})
+
+describe('DashboardView (boutons d’administration)', () => {
+  it('les affiche à côté du bouton de création', async () => {
+    const vue = await afficher()
+
+    expect(vue.get('.header-actions').findComponent(BoutonsAdministration).exists()).toBe(true)
   })
 })
 

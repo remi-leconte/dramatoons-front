@@ -1,10 +1,10 @@
 // Gère l'en-tête de la page avec la gestion des onglets ("Bibliothèque" / "Catalogue") et les
 actions principales (Créer un webtoon, liens Admin)
 <script setup lang="ts">
+import BoutonsAdministration from '@/components/BoutonsAdministration.vue'
+
 defineProps<{
   activeTab: 'bibliotheque' | 'catalogue'
-  isAdmin: boolean
-  isModo: boolean
 }>()
 
 const emit = defineEmits<{
@@ -39,18 +39,7 @@ const emit = defineEmits<{
         <span>+</span> Créer un Webtoon
       </button>
 
-      <div v-if="isModo" class="admin-dropdown">
-        <router-link
-          v-if="isAdmin"
-          to="/admin/users"
-          class="admin-pill"
-          title="Gestion des utilisateurs"
-          >Utilisateurs</router-link
-        >
-        <router-link to="/admin/webtoons" class="admin-pill" title="Gestion des webtoons"
-          >Webtoons</router-link
-        >
-      </div>
+      <BoutonsAdministration />
     </div>
   </div>
 </template>
@@ -118,29 +107,6 @@ const emit = defineEmits<{
 
 .btn-create:hover {
   background-color: #b20710;
-}
-
-.admin-dropdown {
-  display: flex;
-  gap: 6px;
-  background: #1a1a1a;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid #282828;
-}
-
-.admin-pill {
-  color: #888;
-  text-decoration: none;
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 4px;
-  transition: color 0.2s ease;
-}
-
-.admin-pill:hover {
-  color: #e50914;
 }
 
 @media (max-width: 768px) {

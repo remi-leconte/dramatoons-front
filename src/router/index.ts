@@ -69,28 +69,35 @@ const router = createRouter({
       meta: { guestOnly: true, lienDeMail: true },
     },
     {
-      path: '/admin/users',
-      name: 'admin-users',
-      component: () => import('../views/admin/UserListView.vue'),
-      meta: { requiresAuth: true, roles: ['ROLE_ADMIN'] },
-    },
-    {
-      path: '/admin/users/:id',
-      name: 'admin-user-detail',
-      component: () => import('../views/admin/UserDetailView.vue'),
-      meta: { requiresAuth: true, roles: ['ROLE_ADMIN'] },
-    },
-    {
-      path: '/admin/webtoons',
-      name: 'admin-webtoons',
-      component: () => import('../views/admin/WebtoonListView.vue'),
-      meta: { requiresAuth: true, roles: ['ROLE_MODO', 'ROLE_ADMIN'] },
-    },
-    {
-      path: '/admin/webtoons/:id',
-      name: 'admin-webtoon-detail',
-      component: () => import('../views/admin/WebtoonDetailView.vue'),
-      meta: { requiresAuth: true, roles: ['ROLE_MODO', 'ROLE_ADMIN'] },
+      path: '/admin',
+      component: () => import('../views/admin/AdministrationView.vue'),
+      redirect: { name: 'admin-webtoons' },
+      children: [
+        {
+          path: 'users',
+          name: 'admin-users',
+          component: () => import('../views/admin/UserListView.vue'),
+          meta: { requiresAuth: true, roles: ['ROLE_ADMIN'] },
+        },
+        {
+          path: 'users/:id',
+          name: 'admin-user-detail',
+          component: () => import('../views/admin/UserDetailView.vue'),
+          meta: { requiresAuth: true, roles: ['ROLE_ADMIN'] },
+        },
+        {
+          path: 'webtoons',
+          name: 'admin-webtoons',
+          component: () => import('../views/admin/WebtoonListView.vue'),
+          meta: { requiresAuth: true, roles: ['ROLE_MODO', 'ROLE_ADMIN'] },
+        },
+        {
+          path: 'webtoons/:id',
+          name: 'admin-webtoon-detail',
+          component: () => import('../views/admin/WebtoonDetailView.vue'),
+          meta: { requiresAuth: true, roles: ['ROLE_MODO', 'ROLE_ADMIN'] },
+        },
+      ],
     },
   ],
 })
