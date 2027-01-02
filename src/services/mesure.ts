@@ -14,7 +14,7 @@ interface Mesure {
 // Lue aussi par count.js, qui n'envoie rien quand elle vaut « t »
 const CLE_REFUS = 'skipgc'
 
-// Encodé dans une adresse, un titre coréen prend neuf fois sa longueur, et le serveur ne garde pas un titre trop long
+// Encodé dans une adresse, un titre coréen prend neuf fois sa longueur
 const LONGUEUR_MAX_TITRE = 100
 
 let router: Router | undefined

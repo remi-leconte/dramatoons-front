@@ -113,6 +113,12 @@ describe('mesure (pages)', () => {
     expect(suite).toEqual([])
   })
 
+  it('compte une page sans les paramètres de son adresse', async () => {
+    await ouvrir('/mentions-legales?source=essai#partie')
+
+    expect(chemins()).toEqual(['visite', '/mentions-legales'])
+  })
+
   it('garde le nom d’une application Android d’où vient le visiteur', async () => {
     venirDe('android-app://com.example.app/')
 
@@ -161,6 +167,20 @@ describe('mesure (pages)', () => {
     mesure.compterOnglet('catalogue')
     await flushPromises()
     expect(chemins()).toEqual(['visite', '/catalogue'])
+  })
+
+  it.each([
+    ['la bibliothèque', '/', []],
+    ['une autre page', '/profile', ['visite', '/']],
+  ])('à la déconnexion depuis %s, compte l’accueil ou non', async (_, page, attendus) => {
+    connecter()
+    await ouvrir(page)
+    sendBeacon.mockClear()
+
+    useAuthStore().clear()
+    await ouvrir('/')
+
+    expect(chemins()).toEqual(attendus)
   })
 
   it('ne compte pas une navigation refusée', async () => {

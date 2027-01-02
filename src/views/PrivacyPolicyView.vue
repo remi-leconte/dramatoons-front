@@ -128,21 +128,23 @@ const changerChoix = () => {
           <strong>Ce qui est compté :</strong> d'un côté, les visites, avec le nom du site d'où
           elles viennent, le navigateur, le système, la taille d'écran, le pays et la langue ; de
           l'autre, les pages vues et les webtoons publiés ouverts. Les deux sont séparés : rien ne
-          dit quel visiteur a ouvert une page ou un webtoon. L'administration et les pages ouvertes
-          par un lien reçu par e-mail ne sont pas comptées.
+          dit quel visiteur a ouvert une page ou un webtoon. L'administration n'est pas comptée, ni
+          une page dont le lien, reçu par e-mail, contient un code secret (validation de votre
+          adresse, nouveau mot de passe).
         </li>
         <li>
           <strong>Ce qui sert à reconnaître une visite :</strong> votre adresse IP, raccourcie avant
           d'arriver à l'outil, et votre type de navigateur, pour ne pas compter deux fois la même
           page. L'outil les garde en mémoire le temps de la visite, qui se termine après 8 heures
-          sans rien de nouveau. S'il s'arrête pendant ce temps, il les enregistre avec les pages
-          déjà vues, puis les efface à son redémarrage.
+          sans rien de nouveau. S'il s'arrête pendant ce temps, il les enregistre avec les pages et
+          les webtoons déjà vus, puis les efface à son redémarrage.
         </li>
         <li>
           <strong>Robots :</strong> pour un robot, ou un visiteur pris pour un robot, le type de
-          navigateur, la page et l'heure sont gardés 30 jours, sans adresse IP.
+          navigateur, la page ou le webtoon ouvert et l'heure sont gardés environ 30 jours, sans
+          adresse IP.
         </li>
-        <li><strong>Durée :</strong> les statistiques sont gardées 750 jours.</li>
+        <li><strong>Durée :</strong> les statistiques sont gardées environ 750 jours.</li>
         <li>
           <strong>Votre choix :</strong> vous pouvez refuser d'être compté, avec ou sans compte.
           Votre navigateur retient ce choix jusqu'à ce que les données du site soient effacées, par

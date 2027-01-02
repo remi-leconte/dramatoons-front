@@ -92,12 +92,15 @@ describe('PrivacyPolicyView (mesure de la fréquentation)', () => {
       "le nom du site d'où elles viennent, le navigateur, le système, la taille d'écran, le pays et la langue",
     )
     expect(texte).toContain('rien ne dit quel visiteur a ouvert une page ou un webtoon')
+    expect(texte).toContain('une page dont le lien, reçu par e-mail, contient un code secret')
     expect(texte).toContain("votre adresse IP, raccourcie avant d'arriver à l'outil")
     expect(texte).toContain(
-      "S'il s'arrête pendant ce temps, il les enregistre avec les pages déjà vues, puis les efface à son redémarrage",
+      "S'il s'arrête pendant ce temps, il les enregistre avec les pages et les webtoons déjà vus, puis les efface à son redémarrage",
     )
-    expect(texte).toContain("la page et l'heure sont gardés 30 jours, sans adresse IP")
-    expect(texte).toContain('gardées 750 jours')
+    expect(texte).toContain(
+      "la page ou le webtoon ouvert et l'heure sont gardés environ 30 jours, sans adresse IP",
+    )
+    expect(texte).toContain('gardées environ 750 jours')
   })
 
   it('propose de ne plus être compté, puis de l’être de nouveau', async () => {
