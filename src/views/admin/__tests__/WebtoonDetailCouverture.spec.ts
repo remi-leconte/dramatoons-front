@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/t
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
+import { confirmer } from '@/services/confirmation'
 import { useAuthStore } from '@/stores/auth'
 import WebtoonDetailView from '@/views/admin/WebtoonDetailView.vue'
 import WebtoonCoverUploader from '@/components/modal/WebtoonCoverUploader.vue'
@@ -19,6 +20,10 @@ vi.mock('@/services/api', () => ({
   },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
 }))
+vi.mock('@/services/confirmation', async (original) => ({
+  ...(await original<typeof import('@/services/confirmation')>()),
+  confirmer: vi.fn<typeof confirmer>(),
+}))
 // Réactive, comme celle de Vue Router : la vue réutilisée doit suivre un changement d'id
 const route = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
@@ -33,7 +38,6 @@ const BLOQUEE = '2026-12-01T10:00:00+00:00'
 const RETIRER = 'Retirer et bloquer la couverture'
 const AUTORISER = 'Autoriser de nouveau une couverture'
 
-const confirmer = vi.fn<(question: string) => boolean>()
 let homonymes: (url: string) => Promise<unknown>
 
 async function ouvrir(champs: Record<string, unknown> = {}, role = 'ROLE_MODO') {
@@ -80,9 +84,8 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('alert', vi.fn<() => void>())
-  vi.stubGlobal('confirm', confirmer)
   vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:apercu' })
-  confirmer.mockReturnValue(true)
+  vi.mocked(confirmer).mockResolvedValue(true)
   homonymes = async () => ({ data: { member: [] } })
   vi.mocked(api.post).mockResolvedValue({ data: { coverBlockedAt: BLOQUEE } })
 })
@@ -115,13 +118,30 @@ describe("WebtoonDetailView (couverture retirée à la demande d'un ayant droit)
     expect(bouton(await ouvrir(), RETIRER)).toBeDefined()
   })
 
-  it.each([RETIRER, AUTORISER])('« %s » ne fait rien sans confirmation', async (action) => {
-    confirmer.mockReturnValue(false)
+  it.each([
+    [
+      RETIRER,
+      {
+        question:
+          "Voulez-vous vraiment retirer la couverture à la demande d'un ayant droit ? L'image sera effacée définitivement, et aucune autre ne pourra être envoyée tant qu'un administrateur ne l'aura pas autorisé.",
+        bouton: 'Retirer et bloquer la couverture',
+      },
+    ],
+    [
+      AUTORISER,
+      {
+        question:
+          "Voulez-vous vraiment autoriser de nouveau une couverture pour ce webtoon ? L'ancienne image ne reviendra pas.",
+        bouton: 'Autoriser une couverture',
+      },
+    ],
+  ])('« %s » dit ce qui va se passer, et ne fait rien si on y renonce', async (action, attendu) => {
+    vi.mocked(confirmer).mockResolvedValue(false)
     const vue = await ouvrir(action === AUTORISER ? { coverBlockedAt: BLOQUEE } : {}, 'ROLE_ADMIN')
 
     await cliquer(vue, action)
 
-    expect(confirmer).toHaveBeenCalledOnce()
+    expect(confirmer).toHaveBeenCalledExactlyOnceWith(attendu)
     expect(api.post).not.toHaveBeenCalled()
     expect(api.delete).not.toHaveBeenCalled()
   })

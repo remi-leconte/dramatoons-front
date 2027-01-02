@@ -6,6 +6,7 @@ import { useWebtoonsStore } from './stores/webtoons'
 import { useRoute, useRouter } from 'vue-router'
 import HeaderSearch from './components/HeaderSearch.vue'
 import WebtoonModal from './components/dashboard/WebtoonModal.vue'
+import FenetreConfirmation from './components/FenetreConfirmation.vue'
 import { lockScroll, unlockScroll } from '@/services/scrollLock'
 import { signalerErreur } from '@/services/suiviErreurs'
 
@@ -90,6 +91,8 @@ const handleLogout = async () => {
       :webtoon="selectedSearchWebtoon"
       @close="closeSearchModal"
     />
+
+    <FenetreConfirmation />
 
     <footer class="app-footer">
       <div class="footer-content">

@@ -425,6 +425,23 @@ describe('ProfileView (modification du profil)', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  it('dit ce que la suppression du compte efface, et ne supprime rien si on y renonce', async () => {
+    const vue = await ouvrir()
+    await vue.get('.btn-danger.full-width').trigger('click')
+
+    expect(vue.get('.modal-content p').text().replace(/\s+/g, ' ')).toBe(
+      "Voulez-vous vraiment supprimer votre compte ? Vos suivis seront effacés définitivement, ainsi que les webtoons non publiés que vous avez créés et que personne d'autre ne suit.",
+    )
+    expect(vue.findAll('.modal-actions button').map((b) => b.text())).toEqual([
+      'Annuler',
+      'Supprimer mon compte',
+    ])
+
+    await vue.get('.modal-actions .btn-secondary').trigger('click')
+    expect(vue.find('.modal-content').exists()).toBe(false)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
   it("supprime le compte avec le mot de passe actuel, oublie la session et mène à l'accueil", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: null })
     const vue = await ouvrir()

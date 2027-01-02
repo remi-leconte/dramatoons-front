@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/t
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
+import { confirmer } from '@/services/confirmation'
 import WebtoonDetailView from '@/views/admin/WebtoonDetailView.vue'
 import WebtoonCoverUploader from '@/components/modal/WebtoonCoverUploader.vue'
 
@@ -17,6 +18,10 @@ vi.mock('@/services/api', () => ({
     delete: vi.fn<AppelApi>(),
   },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
+}))
+vi.mock('@/services/confirmation', async (original) => ({
+  ...(await original<typeof import('@/services/confirmation')>()),
+  confirmer: vi.fn<typeof confirmer>(),
 }))
 // Réactive, comme celle de Vue Router : la vue réutilisée doit suivre un changement d'id
 const route = await vi.hoisted(async () => {
@@ -210,8 +215,24 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
     beforeEach(() => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
       vi.stubGlobal('alert', alerte)
-      vi.stubGlobal('confirm', () => true)
+      vi.mocked(confirmer).mockResolvedValue(true)
       simulerApi()
+    })
+
+    it('dit ce que la suppression efface, et ne fait rien si on y renonce', async () => {
+      vi.mocked(confirmer).mockResolvedValue(false)
+      const vue = await ouvrir()
+
+      await vue.get('button.danger').trigger('click')
+      await flushPromises()
+
+      expect(confirmer).toHaveBeenCalledExactlyOnceWith({
+        question:
+          'Voulez-vous vraiment supprimer ce webtoon ? Il sera effacé définitivement, avec sa couverture et les suivis de tous ses lecteurs.',
+        bouton: 'Supprimer le webtoon',
+      })
+      expect(api.delete).not.toHaveBeenCalled()
+      expect(naviguer).not.toHaveBeenCalled()
     })
 
     it('dit que rien n’est enregistré, et garde la saisie', async () => {
@@ -406,7 +427,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
 
     it('grise les boutons pendant une suppression, et les rend après son échec', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
-      vi.stubGlobal('confirm', () => true)
+      vi.mocked(confirmer).mockResolvedValue(true)
       let echouer: (raison: Error) => void = () => {}
       vi.mocked(api.delete).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
       const vue = await ouvrir()
@@ -414,6 +435,7 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       await flushPromises()
 
       await vue.get('button.danger').trigger('click')
+      await flushPromises()
       expect(grises(vue)).toEqual([true, true])
 
       echouer(new Error('réseau coupé'))

@@ -11,6 +11,7 @@ import WebtoonCard from '@/components/dashboard/WebtoonCard.vue'
 import WebtoonModal from '@/components/dashboard/WebtoonModal.vue'
 import WebtoonCoverUploader from '@/components/modal/WebtoonCoverUploader.vue'
 import type { Webtoon } from '@/types'
+import { simulerDialog } from '@/__tests__/simulerDialog'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -394,6 +395,60 @@ describe('Page derrière la fenêtre ouverte depuis la recherche', () => {
   })
 })
 
+describe('Arrêt du suivi d’un webtoon dépublié par un autre', () => {
+  const DEPUBLIE = () =>
+    webtoon(1, 'Solo', {
+      publish: false,
+      userProgress: { id: 100, state: 'reading', rate: null, bookmark: null },
+    })
+  const question = (vue: Vue) => vue.find('dialog p')
+  const repondreParLe = async (vue: Vue, bouton: string) => {
+    await vue.get(`dialog ${bouton}`).trigger('click')
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    simulerDialog()
+    repondre([DEPUBLIE()], [], () => Promise.resolve({ data: DEPUBLIE() }))
+  })
+
+  async function retirerSurLaCarte(vue: Vue) {
+    await carte(vue).get('.status-pill-btn').trigger('click')
+    await carte(vue).get('.pill-option.active').trigger('click')
+    await flushPromises()
+  }
+  async function retirerDansLaFenetreFermeeAussitot(vue: Vue) {
+    await carte(vue).trigger('click')
+    await vue.get('.pill-reading').trigger('click')
+    await fermer(vue)
+    await pause()
+    expect(vue.findComponent(WebtoonModal).exists()).toBe(false)
+  }
+
+  it.each([
+    ['sur la carte', retirerSurLaCarte],
+    ['dans la fenêtre, fermée avant l’enregistrement', retirerDansLaFenetreFermeeAussitot],
+  ])(
+    'demandé %s : y renoncer garde l’état affiché, confirmer retire la carte',
+    async (_, retirer) => {
+      const vue = await site()
+      await retirer(vue)
+      expect(question(vue).text()).toContain('arrêter de suivre ce webtoon')
+
+      await repondreParLe(vue, '.btn-secondary')
+      expect(question(vue).exists()).toBe(false)
+      expect(carte(vue).get('.status-pill-btn').text()).toBe('En cours')
+      expect(api.delete).not.toHaveBeenCalled()
+      expect(api.patch).not.toHaveBeenCalled()
+
+      await retirer(vue)
+      await repondreParLe(vue, '.btn-primary')
+      expect(api.delete).toHaveBeenCalledExactlyOnceWith('/webtoon_users/100', expect.anything())
+      expect(vue.findAllComponents(WebtoonCard)).toHaveLength(0)
+    },
+  )
+})
+
 describe('Fenêtre ouverte depuis une carte par le créateur d’un webtoon dépublié', () => {
   const MIEN = () =>
     webtoon(1, 'Solo', {
@@ -472,11 +527,19 @@ describe('Fenêtre ouverte depuis une carte par le créateur d’un webtoon dép
   })
 
   it('un webtoon supprimé quitte la liste et sa fenêtre se ferme', async () => {
-    vi.stubGlobal('confirm', () => true)
+    simulerDialog()
     const vue = await site()
     await carte(vue).trigger('click')
 
     await vue.get('.btn-delete').trigger('click')
+    await vue.get('dialog .btn-secondary').trigger('click')
+    await flushPromises()
+    expect(vue.find('dialog').exists()).toBe(false)
+    expect(vue.findComponent(WebtoonModal).exists()).toBe(true)
+    expect(api.delete).not.toHaveBeenCalled()
+
+    await vue.get('.btn-delete').trigger('click')
+    await vue.get('dialog .btn-primary').trigger('click')
     await flushPromises()
 
     expect(vue.findAllComponents(WebtoonCard)).toHaveLength(0)

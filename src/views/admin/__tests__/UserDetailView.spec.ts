@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
+import { confirmer } from '@/services/confirmation'
 import UserDetailView from '@/views/admin/UserDetailView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
@@ -17,6 +18,10 @@ vi.mock('@/services/api', () => ({
     patch: vi.fn<AppelApi>(),
     delete: vi.fn<AppelApi>(),
   },
+}))
+vi.mock('@/services/confirmation', async (original) => ({
+  ...(await original<typeof import('@/services/confirmation')>()),
+  confirmer: vi.fn<typeof confirmer>(),
 }))
 const naviguer = vi.hoisted(() => vi.fn<(chemin: string) => void>())
 vi.mock('vue-router', () => ({
@@ -280,7 +285,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
   )
 
   it('revient à la liste après une suppression réussie', async () => {
-    vi.stubGlobal('confirm', () => true)
+    vi.mocked(confirmer).mockResolvedValue(true)
     const vue = await afficher()
 
     await vue.get('button.danger').trigger('click')
@@ -291,8 +296,24 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     expect(vue.find('[role="alert"]').exists()).toBe(false)
   })
 
+  it('dit ce que la suppression efface, et ne fait rien si on y renonce', async () => {
+    vi.mocked(confirmer).mockResolvedValue(false)
+    const vue = await afficher()
+
+    await vue.get('button.danger').trigger('click')
+    await flushPromises()
+
+    expect(confirmer).toHaveBeenCalledExactlyOnceWith({
+      question:
+        "Voulez-vous vraiment supprimer ce compte ? Ses suivis seront effacés définitivement, ainsi que les webtoons non publiés qu'il a créés et que personne d'autre ne suit.",
+      bouton: 'Supprimer le compte',
+    })
+    expect(api.delete).not.toHaveBeenCalled()
+    expect(naviguer).not.toHaveBeenCalled()
+  })
+
   it('affiche le message de l’API quand elle refuse la suppression', async () => {
-    vi.stubGlobal('confirm', () => true)
+    vi.mocked(confirmer).mockResolvedValue(true)
     const message = 'Pour supprimer votre propre compte, passez par votre profil.'
     vi.mocked(api.delete).mockRejectedValue(
       new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
@@ -310,7 +331,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
   })
 
   it('garde le message du site pour une autre erreur de suppression que le refus', async () => {
-    vi.stubGlobal('confirm', () => true)
+    vi.mocked(confirmer).mockResolvedValue(true)
     vi.mocked(api.delete).mockRejectedValue(
       new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
         status: 404,
@@ -350,7 +371,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
     'grise « Enregistrer » et « Supprimer » pendant %s, efface l’ancien message, et les rend après l’échec',
     async (_, methode, selecteur, evenement) => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
-      vi.stubGlobal('confirm', () => true)
+      vi.mocked(confirmer).mockResolvedValue(true)
       const vue = await afficher()
       const grises = () =>
         vue.findAll('.form-actions button').map((b) => b.attributes('disabled') !== undefined)
@@ -362,6 +383,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
       let echouer: (raison: Error) => void = () => {}
       vi.mocked(api[methode]).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
       await vue.get(selecteur).trigger(evenement)
+      await flushPromises()
       expect(grises()).toEqual([true, true])
       expect(vue.find('[role="alert"]').exists()).toBe(false)
 
@@ -494,7 +516,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
 
     it('grise les boutons pendant une suppression, et les rend après son échec', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
-      vi.stubGlobal('confirm', () => true)
+      vi.mocked(confirmer).mockResolvedValue(true)
       let echouer: (raison: Error) => void = () => {}
       vi.mocked(api.delete).mockReturnValue(new Promise((_, reject) => (echouer = reject)))
       const vue = await ouvrirPagine()
@@ -502,6 +524,7 @@ describe("UserDetailView (fiche d'un utilisateur dans l'administration)", () => 
       await flushPromises()
 
       await vue.get('button.danger').trigger('click')
+      await flushPromises()
       expect(grises(vue)).toEqual([true, true])
 
       echouer(new Error('réseau coupé'))

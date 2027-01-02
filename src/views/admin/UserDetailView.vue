@@ -8,6 +8,7 @@ import api from '../../services/api'
 import { messageDuChamp } from '@/services/validation'
 import { adresseOuNull } from '@/services/email'
 import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
+import { confirmer } from '@/services/confirmation'
 import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
@@ -137,7 +138,12 @@ const handleUpdate = async () => {
 }
 
 const handleDelete = async () => {
-  if (!confirm('Confirmer la suppression de cet utilisateur ?')) return
+  const accepte = await confirmer({
+    question:
+      "Voulez-vous vraiment supprimer ce compte ? Ses suivis seront effacés définitivement, ainsi que les webtoons non publiés qu'il a créés et que personne d'autre ne suit.",
+    bouton: 'Supprimer le compte',
+  })
+  if (!accepte) return
   messageEchec.value = ''
   actionEnCours.value = true
   try {

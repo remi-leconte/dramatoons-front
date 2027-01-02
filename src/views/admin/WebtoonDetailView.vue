@@ -7,6 +7,7 @@ import api from '../../services/api'
 import { coverUrl } from '../../services/cover'
 import { useAuthStore } from '@/stores/auth'
 import WebtoonCoverUploader from '../../components/modal/WebtoonCoverUploader.vue'
+import { confirmer } from '@/services/confirmation'
 import { signalerErreur } from '@/services/suiviErreurs'
 import { messageDuChamp } from '@/services/validation'
 
@@ -162,12 +163,12 @@ const handleUpdate = async () => {
 }
 
 const bloquerCouverture = async () => {
-  if (
-    !confirm(
-      "Retirer la couverture à la demande d'un ayant droit ? L'image sera effacée définitivement, et aucune autre ne pourra être envoyée.",
-    )
-  )
-    return
+  const accepte = await confirmer({
+    question:
+      "Voulez-vous vraiment retirer la couverture à la demande d'un ayant droit ? L'image sera effacée définitivement, et aucune autre ne pourra être envoyée tant qu'un administrateur ne l'aura pas autorisé.",
+    bouton: 'Retirer et bloquer la couverture',
+  })
+  if (!accepte) return
   const id = webtoonId.value
   messageEchec.value = ''
   actionEnCours.value = true
@@ -189,12 +190,12 @@ const bloquerCouverture = async () => {
 }
 
 const autoriserCouverture = async () => {
-  if (
-    !confirm(
-      "Autoriser de nouveau une couverture pour ce webtoon ? L'ancienne image ne reviendra pas.",
-    )
-  )
-    return
+  const accepte = await confirmer({
+    question:
+      "Voulez-vous vraiment autoriser de nouveau une couverture pour ce webtoon ? L'ancienne image ne reviendra pas.",
+    bouton: 'Autoriser une couverture',
+  })
+  if (!accepte) return
   const id = webtoonId.value
   messageEchec.value = ''
   actionEnCours.value = true
@@ -212,7 +213,12 @@ const autoriserCouverture = async () => {
 }
 
 const handleDelete = async () => {
-  if (!confirm('Confirmer la suppression de ce webtoon ?')) return
+  const accepte = await confirmer({
+    question:
+      'Voulez-vous vraiment supprimer ce webtoon ? Il sera effacé définitivement, avec sa couverture et les suivis de tous ses lecteurs.',
+    bouton: 'Supprimer le webtoon',
+  })
+  if (!accepte) return
   const id = webtoonId.value
   messageEchec.value = ''
   actionEnCours.value = true

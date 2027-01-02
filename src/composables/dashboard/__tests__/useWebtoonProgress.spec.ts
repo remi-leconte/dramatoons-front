@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import api from '@/services/api'
+import { confirmer } from '@/services/confirmation'
 import { useAuthStore } from '@/stores/auth'
 import { useWebtoonsStore } from '@/stores/webtoons'
 import { createDefaultUser } from '@/types/user'
 import { createDefaultWebtoon, type Webtoon } from '@/types/webtoon'
 import {
-  confirmLeavingUnpublished,
+  leavesUnpublished,
   losesAccessWithoutProgress,
   saveProgress,
   useWebtoonProgress,
@@ -18,6 +19,10 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 // Les tests ne contactent jamais l'API : chaque appel est simulé et vérifié
 vi.mock('@/services/api', () => ({
   default: { post: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>(), delete: vi.fn<AppelApi>() },
+}))
+vi.mock('@/services/confirmation', async (original) => ({
+  ...(await original<typeof import('@/services/confirmation')>()),
+  confirmer: vi.fn<typeof confirmer>(),
 }))
 
 const UTILISATEUR = 7
@@ -115,23 +120,15 @@ describe('losesAccessWithoutProgress', () => {
   })
 })
 
-describe('confirmLeavingUnpublished', () => {
-  it('vider le suivi d’un webtoon dont on perdrait l’accès demande confirmation', () => {
-    const confirmation = vi.fn<typeof window.confirm>().mockReturnValue(false)
-    vi.stubGlobal('confirm', confirmation)
-
-    expect(confirmLeavingUnpublished(webtoon(false, AUTRE), { id: 12, state: null })).toBe(false)
-    expect(confirmation).toHaveBeenCalledOnce()
+describe('leavesUnpublished', () => {
+  it('vrai quand vider le suivi ferait perdre l’accès au webtoon', () => {
+    expect(leavesUnpublished(webtoon(false, AUTRE), { id: 12, state: null })).toBe(true)
   })
 
-  it('sans perte d’accès, ou pour un suivi pas encore enregistré, aucune confirmation', () => {
-    const confirmation = vi.fn<typeof window.confirm>()
-    vi.stubGlobal('confirm', confirmation)
-
-    expect(confirmLeavingUnpublished(webtoon(true, AUTRE), { id: 12, state: null })).toBe(true)
-    expect(confirmLeavingUnpublished(webtoon(false, AUTRE), { state: null })).toBe(true)
-    expect(confirmLeavingUnpublished(webtoon(false, AUTRE), { id: 12, state: 'pause' })).toBe(true)
-    expect(confirmation).not.toHaveBeenCalled()
+  it('faux sans perte d’accès, ou pour un suivi pas encore enregistré', () => {
+    expect(leavesUnpublished(webtoon(true, AUTRE), { id: 12, state: null })).toBe(false)
+    expect(leavesUnpublished(webtoon(false, AUTRE), { state: null })).toBe(false)
+    expect(leavesUnpublished(webtoon(false, AUTRE), { id: 12, state: 'pause' })).toBe(false)
   })
 })
 
@@ -164,7 +161,7 @@ describe('useWebtoonProgress', () => {
   })
 
   it('si l’utilisateur refuse de quitter un webtoon dépublié, rien n’est envoyé et le suivi est rétabli', async () => {
-    vi.stubGlobal('confirm', vi.fn<typeof window.confirm>().mockReturnValue(false))
+    vi.mocked(confirmer).mockResolvedValue(false)
     const w = webtoon(false, AUTRE)
     w.userProgress = { id: 12, state: 'reading', rate: null, bookmark: null }
 
@@ -175,7 +172,7 @@ describe('useWebtoonProgress', () => {
   })
 
   it('un webtoon dépublié d’un autre, quitté après confirmation, est supprimé du suivi et retiré de la bibliothèque', async () => {
-    vi.stubGlobal('confirm', vi.fn<typeof window.confirm>().mockReturnValue(true))
+    vi.mocked(confirmer).mockResolvedValue(true)
     const w = webtoon(false, AUTRE)
     w.userProgress = { id: 12, state: 'reading', rate: null, bookmark: null }
     useWebtoonsStore().ajouter(w)
@@ -184,6 +181,127 @@ describe('useWebtoonProgress', () => {
 
     expect(api.delete).toHaveBeenCalledWith('/webtoon_users/12', expect.anything())
     expect(useWebtoonsStore().lire(5)).toBeUndefined()
+  })
+
+  describe('un chapitre choisi juste avant arrive pendant la question', () => {
+    function demanderLArret() {
+      let repondre!: (accepte: boolean) => void
+      vi.mocked(confirmer).mockReturnValue(new Promise((resolve) => (repondre = resolve)))
+      vi.mocked(api.patch).mockResolvedValue({ data: {} })
+      useWebtoonsStore().ajouter({
+        ...webtoon(false, AUTRE),
+        userProgress: { id: 12, state: 'reading', rate: null, bookmark: null },
+      })
+      const w = useWebtoonsStore().lire(5)!
+      const { changeStatus, changeBookmark } = useWebtoonProgress()
+      const fini = Promise.all([changeStatus(w, ''), changeBookmark(w, 4)])
+      return { w, repondre, fini }
+    }
+
+    it('rien n’est envoyé ni affiché avant la réponse', async () => {
+      const { w, repondre, fini } = demanderLArret()
+      await nextTick()
+
+      expect(confirmer).toHaveBeenCalledExactlyOnceWith({
+        question:
+          "Voulez-vous vraiment arrêter de suivre ce webtoon ? Il n'est plus au catalogue : vous n'y aurez plus accès.",
+        bouton: 'Arrêter de suivre',
+      })
+      expect(w.userProgress).toMatchObject({ state: 'reading', bookmark: null })
+      expect(api.patch).not.toHaveBeenCalled()
+      expect(api.delete).not.toHaveBeenCalled()
+
+      repondre(false)
+      await fini
+    })
+
+    it('si le lecteur renonce, le chapitre est enregistré avec l’état gardé', async () => {
+      const { w, repondre, fini } = demanderLArret()
+      repondre(false)
+      await fini
+
+      expect(api.delete).not.toHaveBeenCalled()
+      expect(api.patch).toHaveBeenCalledExactlyOnceWith('/webtoon_users/12', {
+        state: 'reading',
+        rate: null,
+        bookmark: 4,
+      })
+      expect(w.userProgress).toMatchObject({ state: 'reading', bookmark: 4 })
+    })
+
+    it('si le lecteur confirme, le suivi est supprimé et le chapitre oublié', async () => {
+      const { repondre, fini } = demanderLArret()
+      repondre(true)
+      await fini
+
+      expect(api.delete).toHaveBeenCalledExactlyOnceWith('/webtoon_users/12', expect.anything())
+      expect(api.patch).not.toHaveBeenCalled()
+      expect(api.post).not.toHaveBeenCalled()
+      expect(useWebtoonsStore().lire(5)).toBeUndefined()
+    })
+
+    it('une liste rechargée pendant la question affiche le chapitre enregistré ensuite', async () => {
+      const webtoons = useWebtoonsStore()
+      const { w, repondre, fini } = demanderLArret()
+      webtoons
+        .commencerEchange()
+        .recevoirListe([
+          { ...w, userProgress: { id: 12, state: 'reading', rate: null, bookmark: null } },
+        ])
+      repondre(false)
+      await fini
+
+      expect(api.patch).toHaveBeenCalledExactlyOnceWith(
+        '/webtoon_users/12',
+        expect.objectContaining({ state: 'reading', bookmark: 4 }),
+      )
+      expect(webtoons.lire(5)?.userProgress).toMatchObject({ state: 'reading', bookmark: 4 })
+    })
+  })
+
+  describe('un enregistrement en cours se termine pendant la question', () => {
+    async function mettreEnPausePuisArreter(reussi: boolean, accepte: boolean) {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      let repondre!: (reponse: boolean) => void
+      vi.mocked(confirmer).mockReturnValue(new Promise((resolve) => (repondre = resolve)))
+      let terminer!: () => void
+      vi.mocked(api.patch).mockReturnValue(
+        new Promise((resolve, reject) => {
+          terminer = () => (reussi ? resolve({ data: {} }) : reject(new Error('réseau')))
+        }),
+      )
+      useWebtoonsStore().ajouter({
+        ...webtoon(false, AUTRE),
+        userProgress: { id: 12, state: 'reading', rate: null, bookmark: null },
+      })
+      const w = useWebtoonsStore().lire(5)!
+      const { changeStatus } = useWebtoonProgress()
+
+      const enPause = changeStatus(w, 'pause')
+      const arret = changeStatus(w, '')
+      terminer()
+      await enPause
+      expect(api.delete).not.toHaveBeenCalled()
+      repondre(accepte)
+      await arret
+      return useWebtoonsStore().lire(5)
+    }
+
+    it('si le lecteur confirme, le suivi est supprimé', async () => {
+      expect(await mettreEnPausePuisArreter(true, true)).toBeUndefined()
+      expect(api.delete).toHaveBeenCalledExactlyOnceWith('/webtoon_users/12', expect.anything())
+    })
+
+    it.each([
+      ['enregistré', true, 'pause'],
+      ['refusé', false, 'reading'],
+    ])(
+      'si le lecteur renonce, un état %s laisse le dernier état accepté',
+      async (_, reussi, etat) => {
+        expect((await mettreEnPausePuisArreter(reussi, false))?.userProgress?.state).toBe(etat)
+        expect(api.delete).not.toHaveBeenCalled()
+      },
+    )
   })
 
   it('deux choix rapprochés sur un webtoon pas encore suivi : une création, puis une modification avec l’id reçu, dans l’ordre', async () => {
