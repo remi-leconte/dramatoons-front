@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { isAxiosError } from 'axios'
 import api from '../../services/api'
 import { tropDeDemandes } from '@/services/tentatives'
@@ -126,7 +126,13 @@ const openConfirmModal = (user: User, action: 'reset_password' | 'toggle_status'
   isModalOpen.value = true
 }
 
+const libelleConfirmation = computed(() => {
+  if (confirmActionType.value === 'reset_password') return 'Envoyer le mail'
+  return selectedUser.value?.publish ? 'Désactiver le compte' : 'Activer le compte'
+})
+
 const closeModal = () => {
+  if (actionLoading.value) return
   isModalOpen.value = false
   selectedUser.value = null
   confirmActionType.value = null
@@ -280,9 +286,9 @@ onMounted(() => fetchUsers())
               <span
                 class="status-dot"
                 :class="user.publish ? 'verified' : 'unverified'"
-                :title="user.publish ? 'Publié' : 'Non publié'"
+                :title="user.publish ? 'Actif' : 'Désactivé'"
               ></span>
-              {{ user.publish ? 'Dépublier' : 'Publier' }}
+              {{ user.publish ? 'Désactiver' : 'Activer' }}
             </button>
           </td>
           <td class="action-col">
@@ -320,17 +326,18 @@ onMounted(() => fetchUsers())
         <p v-if="confirmActionType === 'reset_password'">
           Voulez-vous vraiment envoyer le mail de réinitialisation de mot de passe ?
         </p>
-        <p v-else-if="confirmActionType === 'toggle_status'">
-          Voulez-vous vraiment {{ selectedUser?.publish ? 'dépublier' : 'publier' }} cet utilisateur
-          ?
+        <p v-else-if="selectedUser?.publish">
+          Voulez-vous vraiment désactiver ce compte ? Il sera déconnecté du site et de l'extension
+          sur tous ses appareils, et ne pourra plus se connecter tant qu'il ne sera pas réactivé.
         </p>
+        <p v-else>Voulez-vous vraiment activer ce compte ? Il pourra de nouveau se connecter.</p>
 
         <div class="modal-actions">
           <button class="btn btn-secondary" :disabled="actionLoading" @click="closeModal">
-            Non
+            Annuler
           </button>
           <button class="btn btn-primary" :disabled="actionLoading" @click="handleConfirmAction">
-            {{ actionLoading ? 'Patientez...' : 'Oui' }}
+            {{ actionLoading ? 'Patientez...' : libelleConfirmation }}
           </button>
         </div>
       </div>

@@ -128,6 +128,133 @@ describe('UserListView (administration des utilisateurs)', () => {
   })
 })
 
+describe('UserListView (activation et désactivation d’un compte)', () => {
+  const TEXTE_DESACTIVATION =
+    "Voulez-vous vraiment désactiver ce compte ? Il sera déconnecté du site et de l'extension sur tous ses appareils, et ne pourra plus se connecter tant qu'il ne sera pas réactivé."
+  const TEXTE_ACTIVATION =
+    'Voulez-vous vraiment activer ce compte ? Il pourra de nouveau se connecter.'
+
+  async function ouvrirListe(publish: boolean) {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        member: [
+          {
+            id: 5,
+            login: 'lecteur',
+            email: 'lecteur@dramatoons.test',
+            roles: ['ROLE_USER'],
+            publish,
+          },
+        ],
+        totalItems: 1,
+      },
+    })
+    const vue = mount(UserListView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    return vue
+  }
+  const etat = (vue: ReturnType<typeof mount>) => [
+    vue.get('.toggle-btn').text(),
+    vue.get('.toggle-btn .status-dot').attributes('title'),
+  ]
+  const boutons = (vue: ReturnType<typeof mount>) =>
+    vue.findAll('.modal-actions button').map((bouton) => bouton.text())
+  const question = (vue: ReturnType<typeof mount>) =>
+    vue.get('.modal-content > p').text().replace(/\s+/g, ' ')
+
+  it.each([
+    {
+      cas: 'désactive un compte actif',
+      publish: true,
+      avant: ['Désactiver', 'Actif'],
+      apres: ['Activer', 'Désactivé'],
+      texte: TEXTE_DESACTIVATION,
+      bouton: 'Désactiver le compte',
+    },
+    {
+      cas: 'active un compte désactivé',
+      publish: false,
+      avant: ['Activer', 'Désactivé'],
+      apres: ['Désactiver', 'Actif'],
+      texte: TEXTE_ACTIVATION,
+      bouton: 'Activer le compte',
+    },
+  ])('$cas après confirmation', async ({ publish, avant, apres, texte, bouton }) => {
+    vi.mocked(api.patch).mockResolvedValue({ data: {} })
+    const vue = await ouvrirListe(publish)
+    expect(etat(vue)).toEqual(avant)
+
+    await vue.get('.toggle-btn').trigger('click')
+    expect(question(vue)).toBe(texte)
+    expect(boutons(vue)).toEqual(['Annuler', bouton])
+
+    await vue.get('.modal-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/5', { publish: !publish })
+    expect(etat(vue)).toEqual(apres)
+    expect(vue.find('.modal-overlay').exists()).toBe(false)
+  })
+
+  it.each([
+    ['« Annuler »', '.modal-actions .btn-secondary'],
+    ['un clic à côté de la fenêtre', '.modal-overlay'],
+  ])('%s ferme la confirmation sans rien changer', async (_, cible) => {
+    const vue = await ouvrirListe(true)
+    await vue.get('.toggle-btn').trigger('click')
+
+    await vue.get(cible).trigger('click')
+
+    expect(vue.find('.modal-overlay').exists()).toBe(false)
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(etat(vue)).toEqual(['Désactiver', 'Actif'])
+  })
+
+  it('un clic à côté de la fenêtre ne la ferme pas pendant l’action', async () => {
+    let repondre!: (reponse: unknown) => void
+    vi.mocked(api.patch).mockReturnValue(new Promise((resolve) => (repondre = resolve)))
+    const alerte = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    const vue = await ouvrirListe(true)
+    await vue.get('.toggle-btn').trigger('click')
+    await vue.get('.modal-actions .btn-primary').trigger('click')
+
+    await vue.get('.modal-overlay').trigger('click')
+    expect(vue.find('.modal-overlay').exists()).toBe(true)
+    expect(boutons(vue)).toEqual(['Annuler', 'Patientez...'])
+
+    repondre({ data: {} })
+    await flushPromises()
+    expect(vue.find('.modal-overlay').exists()).toBe(false)
+    expect(etat(vue)).toEqual(['Activer', 'Désactivé'])
+    expect(alerte).not.toHaveBeenCalled()
+  })
+
+  it('un échec est annoncé, ferme la confirmation et laisse le compte dans son état', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const alerte = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    vi.mocked(api.patch).mockRejectedValue(new Error('panne'))
+    const vue = await ouvrirListe(true)
+    await vue.get('.toggle-btn').trigger('click')
+
+    await vue.get('.modal-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(alerte).toHaveBeenCalledExactlyOnceWith('Une erreur est survenue lors du traitement.')
+    expect(vue.find('.modal-overlay').exists()).toBe(false)
+    expect(etat(vue)).toEqual(['Désactiver', 'Actif'])
+  })
+
+  it('l’envoi du mot de passe oublié garde sa question, avec des boutons qui nomment l’action', async () => {
+    const vue = await ouvrirListe(true)
+    await vue.get('button.action-btn').trigger('click')
+
+    expect(question(vue)).toBe(
+      'Voulez-vous vraiment envoyer le mail de réinitialisation de mot de passe ?',
+    )
+    expect(boutons(vue)).toEqual(['Annuler', 'Envoyer le mail'])
+  })
+})
+
 describe('UserListView (demandes pendant un chargement)', () => {
   const page = (id: number, titre: string, totalItems: number) => ({
     member: [{ id, login: titre, roles: ['ROLE_USER'] }],
