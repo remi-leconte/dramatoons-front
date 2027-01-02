@@ -183,6 +183,17 @@ describe('mesure (pages)', () => {
     expect(chemins()).toEqual(attendus)
   })
 
+  it('ne compte pas l’accueil qui remplace la bibliothèque quand la session prend fin toute seule', async () => {
+    connecter()
+    await ouvrir('/')
+    sendBeacon.mockClear()
+
+    useAuthStore().clear()
+    await flushPromises()
+
+    expect(chemins()).toEqual([])
+  })
+
   it('ne compte pas une navigation refusée', async () => {
     router.beforeEach((to) => to.name !== 'profile')
 
