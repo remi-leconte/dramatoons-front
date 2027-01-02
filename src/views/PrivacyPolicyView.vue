@@ -1,8 +1,21 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { choisirMesure, mesureRefusee } from '@/services/mesure'
+
+const refusee = ref(mesureRefusee())
+const choixNonRetenu = ref(false)
+
+const changerChoix = () => {
+  refusee.value = !refusee.value
+  choixNonRetenu.value = !choisirMesure(refusee.value)
+}
+</script>
+
 <template>
   <div class="privacy-container">
     <div class="privacy-card">
       <h1>Politique de confidentialité</h1>
-      <p class="last-updated">Dernière mise à jour : 28 décembre 2026</p>
+      <p class="last-updated">Dernière mise à jour : 2 janvier 2027</p>
 
       <p>
         <strong>Dramatoons</strong> (<a href="https://dramatoons.ovh" target="_blank" rel="noopener"
@@ -29,6 +42,10 @@
           <strong>Erreurs du site :</strong> détails techniques d'une erreur imprévue, décrits à la
           section 5.
         </li>
+        <li>
+          <strong>Fréquentation du site :</strong> statistiques anonymes des visites, décrites à la
+          section 6.
+        </li>
       </ul>
 
       <h2>2. Utilisation des données</h2>
@@ -41,6 +58,7 @@
         </li>
         <li>Protéger le site et comprendre ses pannes, grâce aux journaux du serveur.</li>
         <li>Prévenir l'administrateur d'une erreur du site, pour qu'il la corrige.</li>
+        <li>Connaître la fréquentation du site, pour savoir quoi améliorer.</li>
       </ul>
 
       <h2>3. Partage des données</h2>
@@ -99,7 +117,48 @@
         </li>
       </ul>
 
-      <h2>6. Extension navigateur Dramatoons Highlighter</h2>
+      <h2>6. Mesure de la fréquentation</h2>
+      <p>
+        Dramatoons compte ses visites avec un outil installé sur son propre serveur. Les
+        statistiques sont anonymes, ne servent qu'à ce site, ne sont transmises à personne et ne
+        sont reliées ni à votre compte ni à d'autres données. L'outil ne dépose aucun cookie.
+      </p>
+      <ul>
+        <li>
+          <strong>Ce qui est compté :</strong> d'un côté, les visites, avec le nom du site d'où
+          elles viennent, le navigateur, le système, la taille d'écran, le pays et la langue ; de
+          l'autre, les pages vues et les webtoons publiés ouverts. Les deux sont séparés : rien ne
+          dit quel visiteur a ouvert une page ou un webtoon. L'administration et les pages ouvertes
+          par un lien reçu par e-mail ne sont pas comptées.
+        </li>
+        <li>
+          <strong>Ce qui sert à reconnaître une visite :</strong> votre adresse IP, raccourcie avant
+          d'arriver à l'outil, et votre type de navigateur, pour ne pas compter deux fois la même
+          page. L'outil les garde en mémoire le temps de la visite, qui se termine après 8 heures
+          sans rien de nouveau. S'il s'arrête pendant ce temps, il les enregistre avec les pages
+          déjà vues, puis les efface à son redémarrage.
+        </li>
+        <li>
+          <strong>Robots :</strong> pour un robot, ou un visiteur pris pour un robot, le type de
+          navigateur, la page et l'heure sont gardés 30 jours, sans adresse IP.
+        </li>
+        <li><strong>Durée :</strong> les statistiques sont gardées 750 jours.</li>
+        <li>
+          <strong>Votre choix :</strong> vous pouvez refuser d'être compté, avec ou sans compte.
+          Votre navigateur retient ce choix jusqu'à ce que les données du site soient effacées, par
+          vous ou par lui. Il est à refaire sur chaque navigateur que vous utilisez.
+        </li>
+      </ul>
+      <p v-if="refusee">Vos visites ne sont pas comptées avec ce navigateur.</p>
+      <button type="button" class="btn btn-secondary" @click="changerChoix">
+        {{ refusee ? 'Compter de nouveau mes visites' : 'Ne plus compter mes visites' }}
+      </button>
+      <p v-if="choixNonRetenu" class="error-alert choix-non-retenu" role="alert">
+        Votre navigateur n'a pas pu retenir ce choix : il ne vaut que jusqu'au prochain chargement
+        du site.
+      </p>
+
+      <h2>7. Extension navigateur Dramatoons Highlighter</h2>
       <p>
         L'extension fonctionne sur Firefox, Chrome et les autres navigateurs basés sur Chromium.
         Elle ne communique qu'avec l'API de Dramatoons (<code>api.dramatoons.ovh</code>).
@@ -123,7 +182,7 @@
         </li>
       </ul>
 
-      <h2>7. Vos droits et contact</h2>
+      <h2>8. Vos droits et contact</h2>
       <p>
         Conformément à la réglementation sur la protection des données (RGPD), vous disposez d'un
         droit d'accès, de modification et de suppression de vos données. Pour toute demande, vous
@@ -200,6 +259,11 @@
 
 .privacy-card a:hover {
   text-decoration: underline;
+}
+
+.privacy-card .choix-non-retenu {
+  margin-top: 1rem;
+  color: #ffffff;
 }
 
 .privacy-back {

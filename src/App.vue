@@ -8,6 +8,7 @@ import HeaderSearch from './components/HeaderSearch.vue'
 import WebtoonModal from './components/dashboard/WebtoonModal.vue'
 import FenetreConfirmation from './components/FenetreConfirmation.vue'
 import { lockScroll, unlockScroll } from '@/services/scrollLock'
+import { compterWebtoon } from '@/services/mesure'
 import { signalerErreur } from '@/services/suiviErreurs'
 
 const authStore = useAuthStore()
@@ -21,6 +22,11 @@ const selectedSearchWebtoon = computed(() =>
   selectedSearchId.value === null ? undefined : webtoons.lire(selectedSearchId.value),
 )
 const isSearchModalOpen = computed(() => selectedSearchWebtoon.value !== undefined)
+
+const ouvrirResultat = (id: number) => {
+  selectedSearchId.value = id
+  if (selectedSearchWebtoon.value) compterWebtoon(selectedSearchWebtoon.value)
+}
 
 const closeSearchModal = () => {
   selectedSearchId.value = null
@@ -69,7 +75,7 @@ const handleLogout = async () => {
         <span class="logo-badge">.OVH</span>
       </router-link>
 
-      <HeaderSearch v-if="authStore.isAuthenticated" @select-webtoon="selectedSearchId = $event" />
+      <HeaderSearch v-if="authStore.isAuthenticated" @select-webtoon="ouvrirResultat" />
 
       <div class="nav-actions">
         <template v-if="authStore.isAuthenticated">

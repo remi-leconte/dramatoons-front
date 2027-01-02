@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { demarrerMesure } from '@/services/mesure'
 import { chargerPage } from '@/services/reloadOnUpdate'
 import {
   demarrerSuiviErreurs,
@@ -6,6 +7,7 @@ import {
   ignorerFichierIntrouvable,
   suivreCompte,
 } from '@/services/suiviErreurs'
+import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/App.vue', () => ({ default: { render: () => null } }))
@@ -17,6 +19,9 @@ vi.mock('@/services/reloadOnUpdate', async (original) => ({
   ...(await original<typeof import('@/services/reloadOnUpdate')>()),
   chargerPage: vi.fn<(chemin: string) => void>(),
 }))
+vi.mock('@/services/mesure', () => ({
+  demarrerMesure: vi.fn<typeof import('@/services/mesure').demarrerMesure>(),
+}))
 vi.mock('@/services/suiviErreurs', () => ({
   demarrerSuiviErreurs: vi.fn<() => void>(),
   ignorerErreursAvantRechargement: vi.fn<() => void>(),
@@ -25,13 +30,14 @@ vi.mock('@/services/suiviErreurs', () => ({
   suivreCompte: vi.fn<typeof import('@/services/suiviErreurs').suivreCompte>(),
 }))
 
-it('branche le suivi des erreurs : démarrage, compte connecté, fichier introuvable et rechargement', async () => {
+it('branche la mesure de la fréquentation, et le suivi des erreurs : démarrage, compte connecté, fichier introuvable et rechargement', async () => {
   document.body.innerHTML = '<div id="app"></div>'
   vi.stubGlobal('scrollTo', vi.fn<() => void>())
 
   await import('@/main')
 
   expect(demarrerSuiviErreurs).toHaveBeenCalledOnce()
+  expect(demarrerMesure).toHaveBeenCalledExactlyOnceWith(router)
   const compte = { id: 7, login: 'lecteur', roles: ['ROLE_USER'], verified: true }
   useAuthStore().setUser(compte)
   const [compteSuivi] = vi.mocked(suivreCompte).mock.calls[0]!

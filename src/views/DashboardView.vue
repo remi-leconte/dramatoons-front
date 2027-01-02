@@ -16,6 +16,7 @@ import WebtoonModal from '../components/dashboard/WebtoonModal.vue'
 import DashboardHeader from '../components/dashboard/DashboardHeader.vue'
 import DashboardFilterBar from '../components/dashboard/DashboardFilterBar.vue'
 import ScrollToTopButton from '../components/dashboard/ScrollToTopButton.vue'
+import { compterOnglet, compterWebtoon } from '@/services/mesure'
 import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
@@ -108,6 +109,7 @@ const checkAndLoadMore = () => {
 const selectTab = (tab: 'bibliotheque' | 'catalogue') => {
   if (activeTab.value === tab) return
   activeTab.value = tab
+  compterOnglet(tab)
   resetAndFetchWebtoons()
 }
 
@@ -115,6 +117,11 @@ const { exigerEmailValide } = useEmailValide()
 
 const openCreateModal = () => {
   if (exigerEmailValide()) isCreating.value = true
+}
+
+const ouvrirWebtoon = (webtoon: Webtoon) => {
+  selectedId.value = webtoon.id ?? null
+  compterWebtoon(webtoon)
 }
 
 const closeModal = () => {
@@ -212,7 +219,7 @@ onUnmounted(() => {
         :key="webtoon.id || index"
         :webtoon="webtoon"
         :changement-refuse="webtoonsStore.changementRefuse(webtoon.id)"
-        @click="selectedId = webtoon.id ?? null"
+        @click="ouvrirWebtoon(webtoon)"
         @status-change="(newState) => changeStatus(webtoon, newState)"
         @bookmark-change="(newBookmark) => changeBookmark(webtoon, newBookmark)"
       />

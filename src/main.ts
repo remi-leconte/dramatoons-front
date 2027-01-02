@@ -19,6 +19,7 @@ import {
   ignorerFichierIntrouvable,
   suivreCompte,
 } from './services/suiviErreurs'
+import { demarrerMesure } from './services/mesure'
 import { useAuthStore } from './stores/auth'
 
 const app = createApp(App)
@@ -26,6 +27,7 @@ demarrerSuiviErreurs(app)
 
 app.use(createPinia())
 suivreCompte(() => useAuthStore().user)
+demarrerMesure(router)
 app.use(router)
 
 const requestedPath = trackRequestedPath(

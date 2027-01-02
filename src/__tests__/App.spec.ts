@@ -4,7 +4,11 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useWebtoonsStore } from '@/stores/webtoons'
+import { compterWebtoon } from '@/services/mesure'
+import HeaderSearch from '@/components/HeaderSearch.vue'
 import App from '@/App.vue'
+import type { Webtoon } from '@/types'
 
 const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => void>() }))
 
@@ -13,6 +17,7 @@ vi.mock('@/services/api', () => ({
   default: { post: vi.fn<(...args: unknown[]) => Promise<unknown>>() },
   COVER_BASE_URL: '',
 }))
+vi.mock('@/services/mesure', () => ({ compterWebtoon: vi.fn<typeof compterWebtoon>() }))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -111,5 +116,18 @@ describe('App (pied de page)', () => {
     const separateurs = vue.findAll('.footer-links .footer-separator')
     expect(separateurs).toHaveLength(2)
     expect(separateurs.every((point) => point.attributes('aria-hidden') === 'true')).toBe(true)
+  })
+})
+
+describe('App (mesure de la fréquentation)', () => {
+  it('compte le webtoon ouvert depuis la recherche rapide', async () => {
+    const vue = afficherConnecte()
+    const webtoon = { id: 5, title: { title: 'Solo' }, publish: true } as Webtoon
+    useWebtoonsStore().ajouter(webtoon)
+
+    vue.getComponent(HeaderSearch).vm.$emit('selectWebtoon', 5)
+    await flushPromises()
+
+    expect(compterWebtoon).toHaveBeenCalledExactlyOnceWith(webtoon)
   })
 })

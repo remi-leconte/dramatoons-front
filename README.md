@@ -26,6 +26,7 @@ Vue 3 (Composition API, `<script setup>`), TypeScript, Vite, Pinia, Vue Router e
 - **Appels à l'API** : une instance axios unique ajoute le jeton de connexion et le renouvelle automatiquement quand il expire.
 - **État** : la session est gérée par un store Pinia, et les webtoons affichés par un autre, commun à la liste et à la recherche rapide ; les préférences de recherche (onglet, filtres, tri) sont mémorisées dans le navigateur.
 - **Une image pour tous les environnements** : l'adresse de l'API est lue au démarrage du conteneur, pas à la construction, si bien que l'image recettée est celle qui part en production.
+- **Mesure de la fréquentation** : visites, pages et webtoons ouverts sont comptés par GoatCounter, installé sur le serveur du projet, sans cookie ; chacun peut le refuser dans la politique de confidentialité.
 - **Mises à jour** : un onglet resté ouvert pendant une mise en production, qui ne trouve plus les fichiers de l'ancienne version, se recharge de lui-même sur la nouvelle.
 
 Le détail (organisation du code, routes, conventions d'appel à l'API) est dans le [`CLAUDE.md`](CLAUDE.md) du dépôt.
