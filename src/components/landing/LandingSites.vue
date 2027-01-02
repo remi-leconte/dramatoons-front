@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { isEmptyProgress, type ProgressState } from '@/types/progress'
+import { isEmptyProgress } from '@/types/progress'
+import { LIBELLES_ETAT, type EtatLecture } from '@/services/etatLecture'
 import libraire from '@/assets/landing/couverture-libraire.svg'
 import { COUVERTURES, utiliserWebtoonsDemo } from './demo'
 
 // Couleurs des états du site (base.css), celles du surlignage de l'extension
-const TEINTES: Record<string, string> = {
+const TEINTES: Record<EtatLecture | 'aucun', string> = {
   reading: 'var(--status-reading)',
   pause: 'var(--status-paused)',
   break: 'var(--status-disinterested)',
@@ -13,13 +14,8 @@ const TEINTES: Record<string, string> = {
   aucun: 'var(--status-none)',
 }
 
-const LIBELLES: Record<string, string> = {
-  reading: 'en cours',
-  pause: 'en pause',
-  break: 'pas intéressé',
-  completed: 'terminé',
-  aucun: 'sans état',
-}
+const nomDeLEtat = (etat: EtatLecture | 'aucun'): string =>
+  etat === 'aucun' ? 'sans état' : LIBELLES_ETAT[etat].toLowerCase()
 
 // Des extraits de sites quelconques où passent les titres : recommandations, forum, blog, réseau social…
 const EXTRAITS = [
@@ -64,7 +60,7 @@ const extraits = computed(() =>
     const webtoon = webtoons.value.find((w) => w.id === extrait.id)
     const suivi = webtoon?.userProgress
     const surligne = !!suivi && !isEmptyProgress(suivi)
-    const etat: ProgressState | 'aucun' = suivi?.state || 'aucun'
+    const etat: EtatLecture | 'aucun' = suivi?.state || 'aucun'
     const infos = [
       typeof suivi?.rate === 'number' ? `⭐ ${suivi.rate}` : '',
       suivi?.bookmark ? `📌 ${suivi.bookmark}` : '',
@@ -77,7 +73,7 @@ const extraits = computed(() =>
       couverture: COUVERTURES[extrait.id] ?? libraire,
       surligne,
       teinte: TEINTES[etat],
-      etat: LIBELLES[etat],
+      etat: nomDeLEtat(etat),
       infos,
       note: suivi?.rate,
       chapitre: suivi?.bookmark,
@@ -90,7 +86,7 @@ const extraits = computed(() =>
   <div class="sites">
     <ul class="legende" aria-label="Couleurs du surlignage">
       <li v-for="(teinte, etat) in TEINTES" :key="etat">
-        <span class="pastille-couleur" :style="{ background: teinte }"></span>{{ LIBELLES[etat] }}
+        <span class="pastille-couleur" :style="{ background: teinte }"></span>{{ nomDeLEtat(etat) }}
       </li>
       <li><span class="pastille-couleur non-suivi"></span>non suivi</li>
     </ul>

@@ -37,6 +37,26 @@ describe('UserListView (administration des utilisateurs)', () => {
     expect(vue.get('.pagination').text()).toContain('1 / 3')
   })
 
+  it('affiche la date et l’heure de la dernière connexion, et un tiret sans connexion', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        member: [
+          { id: 4, login: 'connecte', roles: ['ROLE_USER'], lastLogin: '2026-11-22T10:05:09' },
+          { id: 5, login: 'jamais', roles: ['ROLE_USER'] },
+        ],
+        totalItems: 2,
+      },
+    })
+
+    const vue = mount(UserListView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    const [connecte, jamais] = vue.findAll('tbody tr')
+    const cellules = (ligne: typeof connecte) => ligne!.findAll('td').map((td) => td.text())
+    expect(cellules(connecte)).toContain('22/11/2026 10:05:09')
+    expect(cellules(jamais)).toContain('-')
+  })
+
   it('un compte sans email affiche un tiret, et son bouton d’envoi du mot de passe oublié est grisé', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: {

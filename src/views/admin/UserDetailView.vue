@@ -9,6 +9,8 @@ import { messageDuChamp } from '@/services/validation'
 import { adresseOuNull } from '@/services/email'
 import { LONGUEUR_MAX_NOM_UTILISATEUR, REGLE_NOM_UTILISATEUR } from '@/services/nomUtilisateur'
 import { confirmer } from '@/services/confirmation'
+import { formaterDateHeure } from '@/services/date'
+import { libelleEtat } from '@/services/etatLecture'
 import { signalerErreur } from '@/services/suiviErreurs'
 
 const route = useRoute()
@@ -39,17 +41,6 @@ const messageEchec = ref('')
 const authStore = useAuthStore()
 const isAdmin = computed(() => authStore.isAdmin)
 const estSonCompte = computed(() => authStore.userId === Number(userId))
-const formatDate = (dateString?: string | null): string => {
-  if (!dateString) return '-'
-  return new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date(dateString))
-}
 
 const getPrimaryRole = (roles: string[] = []): string => {
   if (roles.includes('ROLE_ADMIN')) return 'ROLE_ADMIN'
@@ -216,7 +207,7 @@ onMounted(() => fetchData())
 
         <div class="field">
           <label>Dernière connexion :</label>
-          <input :value="formatDate(user.lastLogin)" class="app-input-field" disabled />
+          <input :value="formaterDateHeure(user.lastLogin)" class="app-input-field" disabled />
         </div>
         <div v-if="messageEchec" class="error-alert" role="alert">{{ messageEchec }}</div>
 
@@ -249,7 +240,7 @@ onMounted(() => fetchData())
         <tbody>
           <tr v-for="prog in suivis.member" :key="prog.id">
             <td>{{ prog.id }}</td>
-            <td>{{ prog.state || '-' }}</td>
+            <td>{{ libelleEtat(prog.state) || '-' }}</td>
             <td>{{ prog.rate || '-' }}</td>
             <td>{{ prog.bookmark || '-' }}</td>
             <td class="action-col">

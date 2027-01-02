@@ -68,6 +68,25 @@ describe('WebtoonListView (administration des webtoons)', () => {
     expect(dernierTri()).toEqual({ sortBy: 'id', sortOrder: 'desc', order: [] })
   })
 
+  it('affiche la date et l’heure de la dernière modification, et un tiret sans date', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        member: [
+          { id: 7, title: { title: 'Solo' }, status: 'ongoing', updated: '2026-11-22T10:05:09' },
+          { id: 8, title: { title: 'Duo' }, status: 'ongoing' },
+        ],
+        totalItems: 2,
+      },
+    })
+
+    const vue = await afficher()
+
+    const [avec, sans] = vue.findAll('tbody tr')
+    const cellules = (ligne: typeof avec) => ligne!.findAll('td').map((td) => td.text())
+    expect(cellules(avec)).toContain('22/11/2026 10:05:09')
+    expect(cellules(sans)).toContain('-')
+  })
+
   it('affiche les webtoons reçus et calcule le nombre de pages depuis le total', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: {

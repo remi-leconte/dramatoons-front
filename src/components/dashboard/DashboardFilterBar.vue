@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { ProgressState, SortByOption, SortOrderOption } from '@/types'
+import { LIBELLES_ETAT } from '@/services/etatLecture'
 
 interface SortOption {
   key: SortByOption
   label: string
   defaultOrder: SortOrderOption
-}
-
-interface StatusPill {
-  key: ProgressState
-  label: string
 }
 
 const props = defineProps<{
@@ -29,13 +25,6 @@ const emit = defineEmits<{
   (e: 'toggleSort', key: SortByOption, defaultOrder: SortOrderOption): void
   (e: 'toggleVisibility'): void
 }>()
-
-const STATUS_PILLS: StatusPill[] = [
-  { key: 'reading', label: 'En cours' },
-  { key: 'pause', label: 'En pause' },
-  { key: 'break', label: 'Pas intéressé' },
-  { key: 'completed', label: 'Terminé' },
-]
 
 const searchInput = ref(props.title)
 let debounceTimeout: ReturnType<typeof setTimeout> | null = null
@@ -90,21 +79,21 @@ const clearSearch = () => {
             <span class="filter-label">Filtrer par état :</span>
             <div class="pills-group">
               <button
-                v-for="pill in STATUS_PILLS"
-                :key="pill.key"
+                v-for="(libelle, etat) in LIBELLES_ETAT"
+                :key="etat"
                 type="button"
                 class="filter-pill"
                 :class="{
-                  'is-included': props.includedStatuses.includes(pill.key),
-                  'is-excluded': props.excludedStatuses.includes(pill.key),
+                  'is-included': props.includedStatuses.includes(etat),
+                  'is-excluded': props.excludedStatuses.includes(etat),
                 }"
-                @click="emit('cycleStatus', pill.key)"
+                @click="emit('cycleStatus', etat)"
               >
                 <span class="pill-icon">
-                  <template v-if="props.includedStatuses.includes(pill.key)">✓</template>
-                  <template v-else-if="props.excludedStatuses.includes(pill.key)">✕</template>
+                  <template v-if="props.includedStatuses.includes(etat)">✓</template>
+                  <template v-else-if="props.excludedStatuses.includes(etat)">✕</template>
                 </span>
-                <span>{{ pill.label }}</span>
+                <span>{{ libelle }}</span>
               </button>
             </div>
           </div>
