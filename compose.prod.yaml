@@ -10,5 +10,7 @@ services:
       # Suivi des erreurs : vides, rien n'est envoyé
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ORIGIN: ${SENTRY_ORIGIN:-}
+      # Mesure de la fréquentation : vide, rien n'est compté
+      MESURE_URL: ${MESURE_URL:-}
     ports:
       - "127.0.0.1:${HTTP_PORT:?}:80"

@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { choisirMesure, mesureRefusee } from '@/services/mesure'
 import PrivacyPolicyView from '@/views/PrivacyPolicyView.vue'
+
+vi.mock('@/services/mesure', () => ({
+  choisirMesure: vi.fn<typeof choisirMesure>(),
+  mesureRefusee: vi.fn<typeof mesureRefusee>(),
+}))
 
 describe('PrivacyPolicyView (politique de confidentialité)', () => {
   it("cite les navigateurs de l'extension sans nommer Edge ni Brave", () => {
@@ -60,5 +66,72 @@ describe('PrivacyPolicyView (politique de confidentialité)', () => {
       "message technique et nom d'utilisateur compris, est gardé 90 jours au plus",
     )
     expect(texte).toContain('Le numéro du compte, sans nom, peut être gardé plus longtemps')
+  })
+})
+
+describe('PrivacyPolicyView (mesure de la fréquentation)', () => {
+  const afficher = () => mount(PrivacyPolicyView, { global: { stubs: { RouterLink: true } } })
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(mesureRefusee).mockReturnValue(false)
+    vi.mocked(choisirMesure).mockReturnValue(true)
+  })
+
+  it('présente la mesure : contenu, adresse raccourcie, robots, durée, absence de cookie', () => {
+    const texte = afficher().text().replace(/\s+/g, ' ')
+
+    expect(texte).toContain(
+      'Fréquentation du site : statistiques anonymes des visites, décrites à la section 6',
+    )
+    expect(texte).toContain('Connaître la fréquentation du site, pour savoir quoi améliorer')
+    expect(texte).toContain('6. Mesure de la fréquentation')
+    expect(texte).toContain('un outil installé sur son propre serveur')
+    expect(texte).toContain('ne dépose aucun cookie')
+    expect(texte).toContain(
+      "le nom du site d'où elles viennent, le navigateur, le système, la taille d'écran, le pays et la langue",
+    )
+    expect(texte).toContain('rien ne dit quel visiteur a ouvert une page ou un webtoon')
+    expect(texte).toContain('une page dont le lien, reçu par e-mail, contient un code secret')
+    expect(texte).toContain("votre adresse IP, raccourcie avant d'arriver à l'outil")
+    expect(texte).toContain(
+      "S'il s'arrête pendant ce temps, il les enregistre avec les pages et les webtoons déjà vus, puis les efface à son redémarrage",
+    )
+    expect(texte).toContain(
+      "la page ou le webtoon ouvert et l'heure sont gardés environ 30 jours, sans adresse IP",
+    )
+    expect(texte).toContain('gardées environ 750 jours')
+  })
+
+  it('propose de ne plus être compté, puis de l’être de nouveau', async () => {
+    const vue = afficher()
+    const bouton = vue.get('button')
+    expect(bouton.text()).toBe('Ne plus compter mes visites')
+
+    await bouton.trigger('click')
+    expect(choisirMesure).toHaveBeenLastCalledWith(true)
+    expect(bouton.text()).toBe('Compter de nouveau mes visites')
+    expect(vue.text()).toContain('Vos visites ne sont pas comptées avec ce navigateur.')
+
+    await bouton.trigger('click')
+    expect(choisirMesure).toHaveBeenLastCalledWith(false)
+    expect(bouton.text()).toBe('Ne plus compter mes visites')
+    expect(vue.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('reprend un refus déjà retenu par le navigateur', () => {
+    vi.mocked(mesureRefusee).mockReturnValue(true)
+
+    expect(afficher().get('button').text()).toBe('Compter de nouveau mes visites')
+  })
+
+  it('dit, près du bouton, que le navigateur n’a pas pu retenir le choix', async () => {
+    vi.mocked(choisirMesure).mockReturnValue(false)
+    const vue = afficher()
+
+    await vue.get('button').trigger('click')
+
+    expect(vue.get('button + [role="alert"]').text()).toContain("n'a pas pu retenir ce choix")
+    expect(vue.get('button').text()).toBe('Compter de nouveau mes visites')
   })
 })

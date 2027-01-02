@@ -72,6 +72,7 @@ const router = createRouter({
       path: '/admin',
       component: () => import('../views/admin/AdministrationView.vue'),
       redirect: { name: 'admin-webtoons' },
+      meta: { sansMesure: true },
       children: [
         {
           path: 'users',

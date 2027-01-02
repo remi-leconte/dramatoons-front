@@ -9,6 +9,7 @@ import WebtoonCard from '@/components/dashboard/WebtoonCard.vue'
 import DashboardFilterBar from '@/components/dashboard/DashboardFilterBar.vue'
 import DashboardHeader from '@/components/dashboard/DashboardHeader.vue'
 import WebtoonModal from '@/components/dashboard/WebtoonModal.vue'
+import { compterOnglet, compterWebtoon } from '@/services/mesure'
 import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
@@ -17,6 +18,10 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 vi.mock('@/services/api', () => ({
   default: { get: vi.fn<AppelApi>() },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
+}))
+vi.mock('@/services/mesure', () => ({
+  compterOnglet: vi.fn<typeof compterOnglet>(),
+  compterWebtoon: vi.fn<typeof compterWebtoon>(),
 }))
 const push = vi.hoisted(() => vi.fn<(destination: unknown) => void>())
 const adresse = vi.hoisted(() => ({ query: {} as Record<string, string> }))
@@ -427,5 +432,40 @@ describe('DashboardView (choix changé pendant un chargement)', () => {
     expect(demandes[0]!.params.getAll('exclude_status[]')).toEqual(['break'])
     expect(demandes[0]!.params.get('sortBy')).toBe('title')
     expect(demandes[0]!.params.get('sortOrder')).toBe('asc')
+  })
+})
+
+describe('DashboardView (mesure de la fréquentation)', () => {
+  it('compte l’onglet choisi, pas celui qui est déjà affiché', async () => {
+    const vue = await afficher()
+    expect(compterOnglet).not.toHaveBeenCalled()
+
+    vue.getComponent(DashboardHeader).vm.$emit('selectTab', 'bibliotheque')
+    vue.getComponent(DashboardHeader).vm.$emit('selectTab', 'catalogue')
+
+    expect(compterOnglet).toHaveBeenCalledExactlyOnceWith('catalogue')
+  })
+
+  it('compte le webtoon ouvert depuis la liste', async () => {
+    const vue = await afficher()
+
+    await vue.getComponent(WebtoonCard).trigger('click')
+
+    expect(compterWebtoon).toHaveBeenCalledOnce()
+    expect(vi.mocked(compterWebtoon).mock.calls[0]![0]).toMatchObject({ id: 5, publish: true })
+  })
+
+  it('ne compte pas le webtoon qui vient d’être créé', async () => {
+    const vue = await afficher()
+    await vue.get('.btn-create').trigger('click')
+
+    vue.getComponent(WebtoonModal).vm.$emit('created', {
+      id: 9,
+      title: { title: 'Neuf' },
+      publish: true,
+    })
+    await flushPromises()
+
+    expect(compterWebtoon).not.toHaveBeenCalled()
   })
 })
