@@ -12,12 +12,14 @@ import { useEmailValide } from '@/composables/useEmailValide'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
 import {
   saveProgress,
-  confirmLeavingUnpublished,
+  confirmLeaving,
+  leavesUnpublished,
   losesAccessWithoutProgress,
 } from '@/composables/dashboard/useWebtoonProgress'
 import { createDefaultWebtoon } from '@/types/webtoon'
 import WebtoonCoverUploader from './../modal/WebtoonCoverUploader.vue'
 import WebtoonUserProgressForm from './../modal/WebtoonUserProgressForm.vue'
+import { confirmer } from '@/services/confirmation'
 import { signalerErreur } from '@/services/suiviErreurs'
 import { messageDuChamp } from '@/services/validation'
 
@@ -383,7 +385,7 @@ const performAutoSave = async (): Promise<boolean> => {
 
     const progress = (webtoon.userProgress ||= createDefaultProgress())
 
-    if (!confirmLeavingUnpublished(webtoon, progress)) {
+    if (leavesUnpublished(webtoon, progress) && !(await confirmLeaving())) {
       webtoon.userProgress = { ...savedProgress }
       return true
     }
@@ -518,8 +520,12 @@ const handleCoverSelected = async (file: File) => {
 
 const deleteWebtoon = async () => {
   if (redirigerSiEmailAValider()) return
-  if (!confirm('Êtes-vous sûr de vouloir supprimer ce webtoon ? Cette action est irréversible.'))
-    return
+  const accepte = await confirmer({
+    question:
+      'Voulez-vous vraiment supprimer ce webtoon ? Il sera effacé définitivement, avec sa couverture et votre suivi.',
+    bouton: 'Supprimer le webtoon',
+  })
+  if (!accepte) return
 
   errorMessage.value = ''
   loading.value = true

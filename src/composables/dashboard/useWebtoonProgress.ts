@@ -3,19 +3,23 @@ import { useAuthStore } from '../../stores/auth'
 import { useWebtoonsStore, type FileDEnregistrement } from '@/stores/webtoons'
 import { createDefaultProgress, isEmptyProgress } from '@/types/progress'
 import type { Webtoon, Progress, ProgressState } from '@/types'
+import { confirmer } from '@/services/confirmation'
 import { signalerErreur } from '@/services/suiviErreurs'
-
-const LEAVE_UNPUBLISHED_MESSAGE =
-  "Ce Webtoon n'est plus disponible, vous n'y aurez plus accès si vous arrêtez de le suivre. Continuer ?"
 
 export function losesAccessWithoutProgress(webtoon: Webtoon): boolean {
   return !webtoon.publish && webtoon.creator?.id !== useAuthStore().userId
 }
 
-export function confirmLeavingUnpublished(webtoon: Webtoon, progress: Progress): boolean {
-  const leaving = !!progress.id && isEmptyProgress(progress) && losesAccessWithoutProgress(webtoon)
+export function leavesUnpublished(webtoon: Webtoon, progress: Progress): boolean {
+  return !!progress.id && isEmptyProgress(progress) && losesAccessWithoutProgress(webtoon)
+}
 
-  return !leaving || confirm(LEAVE_UNPUBLISHED_MESSAGE)
+export function confirmLeaving(): Promise<boolean> {
+  return confirmer({
+    question:
+      "Voulez-vous vraiment arrêter de suivre ce webtoon ? Il n'est plus au catalogue : vous n'y aurez plus accès.",
+    bouton: 'Arrêter de suivre',
+  })
 }
 
 // L'API refuse un suivi vide : il est supprimé au lieu d'être enregistré
@@ -49,6 +53,9 @@ export async function saveProgress(
   }
 }
 
+// Arrêts de suivi demandés depuis la vignette, qui attendent la réponse du lecteur
+const arretsDemandes = new Map<number, Promise<boolean>>()
+
 const memeSuivi = (a: Progress, b: Progress) =>
   a.id === b.id && a.state === b.state && a.rate === b.rate && a.bookmark === b.bookmark
 
@@ -60,18 +67,33 @@ export function useWebtoonProgress() {
   const webtoons = useWebtoonsStore()
   const { files } = webtoons
 
-  const changeProgress = async (webtoon: Webtoon, change: Partial<Progress>): Promise<void> => {
+  const changeProgress = async (affiche: Webtoon, change: Partial<Progress>): Promise<void> => {
     const echange = webtoons.commencerEchange()
+    const { id } = affiche
+    // Relu après chaque attente : une liste rechargée pendant la question remplace l'exemplaire que montre la vignette
+    let webtoon = affiche
+
+    // Un chapitre choisi juste avant part pendant la question : envoyé tout de suite, il enregistrerait un suivi que le
+    // lecteur n'a pas encore décidé de garder
+    while (id !== undefined && arretsDemandes.has(id)) {
+      if (await arretsDemandes.get(id)) return
+      webtoon = webtoons.lire(id) ?? webtoon
+    }
+    const choisi = { ...(webtoon.userProgress ?? createDefaultProgress()), ...change }
+    if (id !== undefined && leavesUnpublished(webtoon, choisi)) {
+      const reponse = confirmLeaving()
+      arretsDemandes.set(id, reponse)
+      const accepte = await reponse
+      arretsDemandes.delete(id)
+      if (!accepte) return
+      webtoon = webtoons.lire(id) ?? webtoon
+    }
+
     webtoon.userProgress ||= createDefaultProgress()
     // Relu après l'affectation : dans une liste réactive, c'est le proxy de Vue qui met la vignette à jour
     const progress = webtoon.userProgress
     const previous = { ...progress }
     Object.assign(progress, change)
-
-    if (!confirmLeavingUnpublished(webtoon, progress)) {
-      Object.assign(progress, previous)
-      return
-    }
     if (webtoon.id !== undefined) echange.oublierRefus(webtoon.id)
 
     const enAttente = webtoon.id === undefined ? undefined : files.get(webtoon.id)

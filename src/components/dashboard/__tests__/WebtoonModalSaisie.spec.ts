@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, defineComponent, h, ref } from 'vue'
 import api from '@/services/api'
+import { confirmer } from '@/services/confirmation'
 import { useAuthStore } from '@/stores/auth'
 import { useWebtoonsStore } from '@/stores/webtoons'
 import WebtoonModal from '@/components/dashboard/WebtoonModal.vue'
@@ -21,6 +22,10 @@ vi.mock('@/services/api', () => ({
     delete: vi.fn<AppelApi>(),
   },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
+}))
+vi.mock('@/services/confirmation', async (original) => ({
+  ...(await original<typeof import('@/services/confirmation')>()),
+  confirmer: vi.fn<typeof confirmer>(),
 }))
 
 const CREATEUR = 7
@@ -600,7 +605,7 @@ describe('WebtoonModal (arrêt du suivi d’un webtoon dépublié)', () => {
   }
 
   it('y renoncer rend le dernier suivi enregistré', async () => {
-    vi.stubGlobal('confirm', () => false)
+    vi.mocked(confirmer).mockResolvedValue(false)
     vi.mocked(api.get).mockResolvedValue({ data: webtoon({ canEdit: false }) })
     const vue = afficher(webtoon({ canEdit: false }), 99)
 
@@ -615,7 +620,7 @@ describe('WebtoonModal (arrêt du suivi d’un webtoon dépublié)', () => {
   })
 
   it('l’accepter ferme la fenêtre, sans autre enregistrement', async () => {
-    vi.stubGlobal('confirm', () => true)
+    vi.mocked(confirmer).mockResolvedValue(true)
     const suppression = retenir()
     vi.mocked(api.delete).mockReturnValue(suppression.promesse as never)
     const vue = afficher(webtoon({ canEdit: false }), 99)

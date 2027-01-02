@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
+import { confirmer } from '@/services/confirmation'
 import { signalerErreur } from '@/services/suiviErreurs'
 import WebtoonModal from '@/components/dashboard/WebtoonModal.vue'
 import router from '@/router'
@@ -30,6 +31,10 @@ vi.mock('@/services/api', () => ({
   },
   COVER_BASE_URL: '',
 }))
+vi.mock('@/services/confirmation', async (original) => ({
+  ...(await original<typeof import('@/services/confirmation')>()),
+  confirmer: vi.fn<typeof confirmer>(),
+}))
 
 const PANNE = new TypeError('erreur du code de la page')
 const global = {
@@ -49,10 +54,7 @@ beforeEach(async () => {
       disconnect() {}
     },
   )
-  vi.stubGlobal(
-    'confirm',
-    vi.fn<() => boolean>(() => true),
-  )
+  vi.mocked(confirmer).mockResolvedValue(true)
   setActivePinia(createPinia())
   vi.mocked(api.get).mockResolvedValue({ data: { member: [], totalItems: 0 } })
   useAuthStore().setUser({ id: 7, login: 'chef', roles: ['ROLE_ADMIN'], verified: true })

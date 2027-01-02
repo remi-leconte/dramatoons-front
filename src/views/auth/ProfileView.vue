@@ -137,8 +137,8 @@
       <form class="modal-content" @submit.prevent="handleDeleteAccount">
         <h3>Confirmation de suppression</h3>
         <p>
-          Êtes-vous sûr de vouloir supprimer votre compte et toute votre progression de lecture ?
-          Cette action est irréversible.
+          Voulez-vous vraiment supprimer votre compte ? Vos suivis seront effacés définitivement,
+          ainsi que les webtoons non publiés que vous avez créés et que personne d'autre ne suit.
         </p>
 
         <div v-if="deleteError" class="error-alert">
@@ -164,10 +164,10 @@
             :disabled="deleting"
             @click="fermerSuppression"
           >
-            Non, annuler
+            Annuler
           </button>
           <button type="submit" class="btn-danger" :disabled="deleting">
-            {{ deleting ? 'Suppression...' : 'Oui, supprimer' }}
+            {{ deleting ? 'Suppression...' : 'Supprimer mon compte' }}
           </button>
         </div>
       </form>

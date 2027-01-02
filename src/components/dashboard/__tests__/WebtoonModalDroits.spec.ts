@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
+import { confirmer } from '@/services/confirmation'
 import { useAuthStore } from '@/stores/auth'
 import { useWebtoonsStore } from '@/stores/webtoons'
 import { saveProgress } from '@/composables/dashboard/useWebtoonProgress'
@@ -15,13 +16,22 @@ type AppelApi = (...args: unknown[]) => Promise<unknown>
 
 // Les tests ne contactent jamais l'API
 vi.mock('@/services/api', () => ({
-  default: { get: vi.fn<AppelApi>(), post: vi.fn<AppelApi>(), patch: vi.fn<AppelApi>() },
+  default: {
+    get: vi.fn<AppelApi>(),
+    post: vi.fn<AppelApi>(),
+    patch: vi.fn<AppelApi>(),
+    delete: vi.fn<AppelApi>(),
+  },
   COVER_BASE_URL: 'https://api.test/upload/cover/',
+}))
+vi.mock('@/services/confirmation', async (original) => ({
+  ...(await original<typeof import('@/services/confirmation')>()),
+  confirmer: vi.fn<typeof confirmer>(),
 }))
 vi.mock('@/composables/dashboard/useWebtoonProgress', async (original) => ({
   ...(await original<typeof import('@/composables/dashboard/useWebtoonProgress')>()),
   saveProgress: vi.fn<AppelApi>(),
-  confirmLeavingUnpublished: () => true,
+  leavesUnpublished: () => false,
 }))
 const router = vi.hoisted(() => ({ push: vi.fn<(destination: unknown) => Promise<unknown>>() }))
 vi.mock('vue-router', async (original) => ({
@@ -501,16 +511,29 @@ describe('WebtoonModal (email non validé : les commandes de modification mènen
   })
 
   it('« Supprimer le webtoon » mène au profil, sans demander de confirmation ni supprimer', async () => {
-    const confirmation = vi.fn<() => boolean>(() => true)
-    vi.stubGlobal('confirm', confirmation)
     const vue = sansEmailValide()
 
     vue.getComponent(WebtoonUserProgressForm).vm.$emit('delete')
     await flushPromises()
 
     renvoyeAuProfil(vue)
-    expect(confirmation).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
+    expect(confirmer).not.toHaveBeenCalled()
+  })
+
+  it('« Supprimer le webtoon » dit ce qui sera effacé, et garde la fenêtre ouverte si on y renonce', async () => {
+    vi.mocked(confirmer).mockResolvedValue(false)
+    const vue = afficher(webtoon({ canEdit: true }))
+
+    vue.getComponent(WebtoonUserProgressForm).vm.$emit('delete')
+    await flushPromises()
+
+    expect(confirmer).toHaveBeenCalledExactlyOnceWith({
+      question:
+        'Voulez-vous vraiment supprimer ce webtoon ? Il sera effacé définitivement, avec sa couverture et votre suivi.',
+      bouton: 'Supprimer le webtoon',
+    })
+    expect(api.delete).not.toHaveBeenCalled()
+    expect(vue.emitted('close')).toBeUndefined()
   })
 
   it('le suivi se change sans email validé : il est enregistré sans modifier le webtoon, sans erreur', async () => {
