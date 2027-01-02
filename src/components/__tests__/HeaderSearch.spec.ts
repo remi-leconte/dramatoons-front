@@ -75,6 +75,21 @@ describe('HeaderSearch (recherche du bandeau)', () => {
   })
 })
 
+describe('HeaderSearch (état du suivi)', () => {
+  it.each([
+    ['reading', 'En cours'],
+    ['pause', 'En pause'],
+    ['break', 'Pas intéressé'],
+    ['completed', 'Terminé'],
+  ])('affiche l’état %s sous le nom « %s »', async (state, libelle) => {
+    const vue = await rechercher([
+      { id: 1, title: { title: 'Solo' }, userProgress: { id: 3, state } },
+    ])
+
+    expect(vue.findAll('span').map((texte) => texte.text())).toContain(libelle)
+  })
+})
+
 describe('HeaderSearch (texte modifié pendant une recherche)', () => {
   const resultat = (id: number, titre: string) => ({ member: [{ id, title: { title: titre } }] })
 

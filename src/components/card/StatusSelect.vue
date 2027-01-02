@@ -1,41 +1,21 @@
-<script lang="ts">
-import type { ProgressState } from '@/types'
-
-type StatusOptionKey = ProgressState | null
-
-interface StatusOptionValue {
-  label: string
-  class: string
-  colorVar: string
-}
-
-const STATUS_OPTIONS = new Map<ProgressState, StatusOptionValue>([
-  ['reading', { label: 'En cours', class: 'status-reading', colorVar: 'var(--status-reading)' }],
-  ['pause', { label: 'En pause', class: 'status-paused', colorVar: 'var(--status-paused)' }],
-  [
-    'break',
-    {
-      label: 'Pas intéressé',
-      class: 'status-disinterested',
-      colorVar: 'var(--status-disinterested)',
-    },
-  ],
-  [
-    'completed',
-    { label: 'Terminé', class: 'status-completed', colorVar: 'var(--status-completed)' },
-  ],
-])
-</script>
-
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import type { ProgressState } from '@/types'
+import { LIBELLES_ETAT, libelleEtat, type EtatLecture } from '@/services/etatLecture'
+
+const CLASSES: Record<EtatLecture, string> = {
+  reading: 'status-reading',
+  pause: 'status-paused',
+  break: 'status-disinterested',
+  completed: 'status-completed',
+}
 
 const props = defineProps<{
   state?: ProgressState | null
 }>()
 
 const emit = defineEmits<{
-  (e: 'update:state', value: StatusOptionKey): void
+  (e: 'update:state', value: ProgressState | null): void
 }>()
 
 const isOpen = ref(false)
@@ -47,16 +27,7 @@ const closeDropdown = (e: MouseEvent) => {
   }
 }
 
-const defaultStatus: StatusOptionValue = {
-  label: 'Aucun',
-  class: 'status-none',
-  colorVar: 'var(--status-none)',
-}
-
-const currentStatus = computed<StatusOptionValue>(() => {
-  if (!props.state) return defaultStatus
-  return STATUS_OPTIONS.get(props.state) ?? defaultStatus
-})
+const classeEtat = computed(() => (props.state ? CLASSES[props.state] : 'status-none'))
 
 const selectStatus = (statusId: ProgressState) => {
   if (props.state === statusId) {
@@ -77,22 +48,22 @@ onUnmounted(() => window.removeEventListener('click', closeDropdown))
       type="button"
       @click.stop="isOpen = !isOpen"
       class="status-pill-btn"
-      :class="[currentStatus.class, { 'is-active': isOpen, 'is-empty': !state }]"
-      :title="state ? `Statut : ${currentStatus.label}` : 'Sélectionner un statut'"
+      :class="[classeEtat, { 'is-active': isOpen, 'is-empty': !state }]"
+      :title="state ? `Statut : ${libelleEtat(state)}` : 'Sélectionner un statut'"
     >
-      <span v-if="state" class="status-label">{{ currentStatus.label }}</span>
+      <span v-if="state" class="status-label">{{ libelleEtat(state) }}</span>
     </button>
 
     <div v-if="isOpen" class="status-pills-popover">
       <button
-        v-for="[id, data] in STATUS_OPTIONS"
-        :key="id"
+        v-for="(libelle, etat) in LIBELLES_ETAT"
+        :key="etat"
         type="button"
         class="pill-option"
-        :class="[data.class, { active: state === id }]"
-        @click.stop="selectStatus(id)"
+        :class="[CLASSES[etat], { active: state === etat }]"
+        @click.stop="selectStatus(etat)"
       >
-        {{ data.label }}
+        {{ libelle }}
       </button>
     </div>
   </div>

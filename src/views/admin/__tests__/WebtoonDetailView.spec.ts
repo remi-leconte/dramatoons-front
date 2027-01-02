@@ -91,15 +91,41 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
     )
   })
 
-  it('affiche les suivis des lecteurs reçus de l’API', async () => {
+  it('affiche les suivis des lecteurs, avec leur état en français et un tiret sans état', async () => {
     simulerApi(undefined, [
       { id: 30, state: 'reading', rate: 4, bookmark: 12, reader: { id: 4, login: 'lecteur' } },
+      { id: 31, state: 'pause' },
+      { id: 32, state: 'break' },
+      { id: 33, state: 'completed' },
+      { id: 34, state: null, bookmark: 3 },
     ])
 
     const vue = await ouvrir()
 
-    expect(vue.text()).toContain('Lecteurs associés (1)')
-    expect(vue.text()).toContain('reading')
+    expect(vue.text()).toContain('Lecteurs associés (5)')
+    expect(vue.findAll('tbody tr').map((ligne) => ligne.findAll('td')[1]!.text())).toEqual([
+      'En cours',
+      'En pause',
+      'Pas intéressé',
+      'Terminé',
+      '-',
+    ])
+  })
+
+  it.each([
+    ['la date et l’heure', '2026-11-22T10:05:09', '22/11/2026 10:05:09'],
+    ['un tiret sans date', undefined, '-'],
+  ])('affiche %s de la dernière modification', async (_cas, updated, attendu) => {
+    vi.mocked(api.get).mockImplementation(async (url: unknown) =>
+      String(url) === '/webtoons/1'
+        ? { data: { id: 1, title: { title: 'Solo' }, status: 'ongoing', updated } }
+        : { data: { member: [], totalItems: 0 } },
+    )
+
+    const vue = await ouvrir()
+
+    const champ = vue.findAll('.field').find((f) => f.text().startsWith('Dernière modification'))!
+    expect(champ.get('input').element.value).toBe(attendu)
   })
 
   it('passe au webtoon demandé quand seul l’id de la page change, et enregistre celui-là', async () => {

@@ -73,6 +73,25 @@ afterEach(() => {
 })
 
 describe("LandingView (page d'accueil d'un visiteur)", () => {
+  it('nomme les états en minuscules, dans la légende du surlignage et à côté des titres surlignés', () => {
+    const vue = afficher()
+
+    expect(vue.findAll('.legende li').map((element) => element.text())).toEqual([
+      'en cours',
+      'en pause',
+      'pas intéressé',
+      'terminé',
+      'sans état',
+      'non suivi',
+    ])
+    const annonces = vue.findAll('.extrait .sr-only').map((element) => element.text())
+    for (const etat of ['en cours', 'en pause', 'pas intéressé', 'terminé', 'sans état']) {
+      expect(annonces.some((texte) => texte.startsWith(`(dans votre bibliothèque : ${etat}`))).toBe(
+        true,
+      )
+    }
+  })
+
   it("propose de créer un compte et laisse la connexion à l'en-tête", () => {
     const liens = afficher()
       .findAllComponents(RouterLinkStub)

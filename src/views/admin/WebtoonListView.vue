@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import api from '../../services/api'
 import type { Webtoon, HydraCollection, WebtoonSortKey, SortOrderOption } from '@/types'
+import { formaterDateHeure } from '@/services/date'
 import { signalerErreur } from '@/services/suiviErreurs'
 
 const webtoons = ref<Webtoon[]>([])
@@ -21,18 +22,6 @@ const searchFilters = ref({
 // Tri
 const sortKey = ref<WebtoonSortKey>('id')
 const sortOrder = ref<SortOrderOption>('asc')
-
-const formatDate = (dateString?: string | Date | null): string => {
-  if (!dateString) return '-'
-  return new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date(dateString))
-}
 
 let demande = new AbortController()
 let derniereDemande = { url: '', page: 1 }
@@ -176,7 +165,7 @@ onMounted(() => fetchWebtoons())
               :class="['publish-dot', webtoon.publish ? 'publish-true' : 'publish-false']"
             ></span>
           </td>
-          <td>{{ formatDate(webtoon.updated) }}</td>
+          <td>{{ formaterDateHeure(webtoon.updated) }}</td>
           <td class="action-col">
             <router-link :to="`/admin/webtoons/${webtoon.id}`">Détail →</router-link>
           </td>

@@ -8,6 +8,8 @@ import { coverUrl } from '../../services/cover'
 import { useAuthStore } from '@/stores/auth'
 import WebtoonCoverUploader from '../../components/modal/WebtoonCoverUploader.vue'
 import { confirmer } from '@/services/confirmation'
+import { formaterDateHeure } from '@/services/date'
+import { libelleEtat } from '@/services/etatLecture'
 import { signalerErreur } from '@/services/suiviErreurs'
 import { messageDuChamp } from '@/services/validation'
 
@@ -35,18 +37,6 @@ const selectedFile = ref<File | null>(null)
 const coverUploader = ref<InstanceType<typeof WebtoonCoverUploader> | null>(null)
 const homonymes = ref<Pick<Webtoon, 'id' | 'title'>[]>([])
 const echecHomonymes = ref(false)
-
-const formatDate = (dateString?: string | null): string => {
-  if (!dateString) return '-'
-  return new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date(dateString))
-}
 
 const chargerSuivis = async (page: number) => {
   const id = webtoonId.value
@@ -345,7 +335,7 @@ watch(
 
         <div class="field">
           <label>Dernière modification :</label>
-          <input :value="formatDate(webtoon.updated)" class="app-input-field" disabled />
+          <input :value="formaterDateHeure(webtoon.updated)" class="app-input-field" disabled />
         </div>
 
         <div v-if="messageEchec" class="error-alert" role="alert">{{ messageEchec }}</div>
@@ -380,7 +370,7 @@ watch(
         <tbody>
           <tr v-for="prog in suivis.member" :key="prog.id">
             <td>{{ prog.id }}</td>
-            <td>{{ prog.state || '-' }}</td>
+            <td>{{ libelleEtat(prog.state) || '-' }}</td>
             <td>{{ prog.rate || '-' }}</td>
             <td>{{ prog.bookmark || '-' }}</td>
             <td class="action-col">

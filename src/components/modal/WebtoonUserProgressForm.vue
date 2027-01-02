@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import ChampChapitre from '../ChampChapitre.vue'
 import type { ProgressState } from '@/types'
+import { LIBELLES_ETAT, type EtatLecture } from '@/services/etatLecture'
 
 const rawProgress = defineModel('progress', {
   type: Object,
@@ -23,12 +24,12 @@ defineProps({
 
 const emit = defineEmits(['delete', 'administer', 'validate', 'change'])
 
-const STATUS_OPTIONS: { key: ProgressState; label: string; class: string }[] = [
-  { key: 'reading', label: 'En cours', class: 'pill-reading' },
-  { key: 'pause', label: 'En pause', class: 'pill-pause' },
-  { key: 'break', label: 'Pas intéressé', class: 'pill-break' },
-  { key: 'completed', label: 'Terminé', class: 'pill-completed' },
-]
+const CLASSES: Record<EtatLecture, string> = {
+  reading: 'pill-reading',
+  pause: 'pill-pause',
+  break: 'pill-break',
+  completed: 'pill-completed',
+}
 
 const toggleStatus = (stateKey: ProgressState) => {
   progress.value.state = progress.value.state === stateKey ? null : stateKey
@@ -87,14 +88,14 @@ const resetRate = () => {
     <div class="form-group">
       <div class="status-pills">
         <button
-          v-for="option in STATUS_OPTIONS"
-          :key="option.key"
+          v-for="(libelle, etat) in LIBELLES_ETAT"
+          :key="etat"
           type="button"
           class="pill-btn"
-          :class="[option.class, { active: (progress.state ?? null) === option.key }]"
-          @click="toggleStatus(option.key)"
+          :class="[CLASSES[etat], { active: progress.state === etat }]"
+          @click="toggleStatus(etat)"
         >
-          {{ option.label }}
+          {{ libelle }}
         </button>
       </div>
     </div>

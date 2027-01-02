@@ -4,6 +4,7 @@ import { isAxiosError } from 'axios'
 import api from '../../services/api'
 import { tropDeDemandes } from '@/services/tentatives'
 import type { User, HydraCollection, UserSortKey, SortOrderOption } from '@/types'
+import { formaterDateHeure } from '@/services/date'
 import { signalerErreur } from '@/services/suiviErreurs'
 import { useAuthStore } from '@/stores/auth'
 
@@ -38,18 +39,6 @@ const getDisplayRole = (roles: string[] = []): string => {
   if (roles.includes('ROLE_ADMIN')) return 'Admin'
   if (roles.includes('ROLE_MODO')) return 'Modo'
   return 'User'
-}
-
-const formatDate = (dateString?: string | null): string => {
-  if (!dateString) return '-'
-  return new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date(dateString))
 }
 
 let demande = new AbortController()
@@ -261,7 +250,7 @@ onMounted(() => fetchUsers())
             </div>
           </td>
           <td>{{ getDisplayRole(user.roles) }}</td>
-          <td>{{ formatDate(user.lastLogin) }}</td>
+          <td>{{ formaterDateHeure(user.lastLogin) }}</td>
           <td class="action-col">
             <button
               class="action-btn"

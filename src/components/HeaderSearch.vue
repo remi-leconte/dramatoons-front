@@ -1,10 +1,11 @@
 // Gère la Recherche rapide.
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import type { Webtoon, HydraCollection, ProgressState } from '@/types'
+import type { Webtoon, HydraCollection } from '@/types'
 import api from '../services/api'
 import { useWebtoonsStore } from '@/stores/webtoons'
 import { coverUrl } from '../services/cover'
+import { libelleEtat } from '@/services/etatLecture'
 import { signalerErreur } from '@/services/suiviErreurs'
 
 const emit = defineEmits<{
@@ -85,21 +86,6 @@ const resultsWithCover = computed(() =>
 )
 // Retenues par adresse : une nouvelle couverture, sous un autre nom, est de nouveau essayée
 const failedCovers = ref(new Set<string>())
-
-const getFrenchState = (state?: ProgressState | null): string => {
-  switch (state) {
-    case 'reading':
-      return 'En cours'
-    case 'pause':
-      return 'En pause'
-    case 'break':
-      return 'Pas intéressé'
-    case 'completed':
-      return 'Terminé'
-    default:
-      return ''
-  }
-}
 
 // Le chemin du clic, car « Réessayer » a déjà quitté la page quand cette fonction s'exécute
 const handleClickOutside = (event: MouseEvent) => {
@@ -202,7 +188,7 @@ onUnmounted(() => {
                   Ch. {{ webtoon.userProgress.bookmark }}
                 </span>
                 <span v-if="webtoon.userProgress.state">
-                  {{ getFrenchState(webtoon.userProgress.state) }}
+                  {{ libelleEtat(webtoon.userProgress.state) }}
                 </span>
               </div>
             </div>
