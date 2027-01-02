@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import type { RouteLocationNormalized } from 'vue-router'
 import api from '@/services/api'
 import router from '@/router'
+import BoutonsAdministration from '@/components/BoutonsAdministration.vue'
 import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/services/api', () => ({
@@ -68,6 +70,64 @@ describe("router (accès selon la session, demandée à l'API au premier afficha
     connecte(['ROLE_ADMIN', 'ROLE_USER'])
     await router.push('/admin/users')
     expect(router.currentRoute.value.name).toBe('admin-users')
+  })
+
+  it.each([
+    ['ROLE_MODO', '/admin/users/4'],
+    ['ROLE_USER', '/admin'],
+    ['ROLE_USER', '/admin/users'],
+    ['ROLE_USER', '/admin/users/4'],
+    ['ROLE_USER', '/admin/webtoons'],
+    ['ROLE_USER', '/admin/webtoons/3'],
+  ])("renvoie à l'accueil un rôle insuffisant : %s sur %s", async (role, page) => {
+    connecte([role])
+    await router.push('/privacy')
+
+    await router.push(page)
+
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it.each([
+    ['/admin', '/admin/webtoons'],
+    ['/admin/users', '/admin/users'],
+    ['/admin/users/4', '/admin/users/4'],
+    ['/admin/webtoons', '/admin/webtoons'],
+    ['/admin/webtoons/3', '/admin/webtoons/3'],
+  ])('renvoie un visiteur à la connexion depuis %s, en gardant %s', async (page, demandee) => {
+    vi.mocked(api.get).mockRejectedValue(
+      new AxiosError('Refus', AxiosError.ERR_BAD_REQUEST, undefined, null, {
+        status: 401,
+      } as AxiosResponse),
+    )
+
+    await router.push('/privacy')
+    await router.push(page)
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe(demandee)
+  })
+
+  it("affiche les boutons d'administration sur chaque page de l'administration", async () => {
+    connecte(['ROLE_ADMIN', 'ROLE_USER'])
+
+    for (const page of ['/admin/users', '/admin/users/4', '/admin/webtoons', '/admin/webtoons/3']) {
+      await router.push(page)
+      expect(router.currentRoute.value.path).toBe(page)
+      const cadre = mount(router.currentRoute.value.matched[0]!.components!.default!, {
+        global: { stubs: { RouterLink: true, RouterView: true } },
+      })
+      expect(cadre.findComponent(BoutonsAdministration).exists()).toBe(true)
+      expect(cadre.findComponent({ name: 'RouterView' }).exists()).toBe(true)
+    }
+  })
+
+  it("mène de l'adresse de l'administration à la liste des webtoons", async () => {
+    connecte(['ROLE_MODO', 'ROLE_USER'])
+
+    await router.push('/admin')
+
+    expect(router.currentRoute.value.name).toBe('admin-webtoons')
   })
 
   it("renvoie vers le profil, avec la raison, un modérateur ou un administrateur dont l'email n'est pas validé", async () => {
