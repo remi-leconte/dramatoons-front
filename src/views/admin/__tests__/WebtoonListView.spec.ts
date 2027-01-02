@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import api from '@/services/api'
 import WebtoonListView from '@/views/admin/WebtoonListView.vue'
 import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
+import { cliquerColonne, derniersParametres } from '@/__tests__/listeAdministration'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -11,8 +12,7 @@ vi.mock('@/services/api', () => ({ default: { get: vi.fn<AppelApi>() } }))
 
 // Paramètres de tri de la dernière requête du listing
 function dernierTri(): { sortBy: string | null; sortOrder: string | null; order: string[] } {
-  const url = String(vi.mocked(api.get).mock.lastCall?.[0])
-  const params = new URLSearchParams(url.split('?')[1])
+  const params = derniersParametres()
   return {
     sortBy: params.get('sortBy'),
     sortOrder: params.get('sortOrder'),
@@ -24,13 +24,6 @@ async function afficher() {
   const vue = mount(WebtoonListView, { global: { stubs: { RouterLink: true } } })
   await flushPromises()
   return vue
-}
-
-async function cliquerColonne(vue: Awaited<ReturnType<typeof afficher>>, libelle: string) {
-  const colonne = vue.findAll('th.sortable').find((th) => th.text().startsWith(libelle))
-  if (!colonne) throw new Error(`Colonne ${libelle} introuvable`)
-  await colonne.trigger('click')
-  await flushPromises()
 }
 
 beforeEach(() => {
@@ -66,6 +59,28 @@ describe('WebtoonListView (administration des webtoons)', () => {
 
     await cliquerColonne(vue, 'ID')
     expect(dernierTri()).toEqual({ sortBy: 'id', sortOrder: 'desc', order: [] })
+  })
+
+  it('la case « Non publiés uniquement » ne demande que les webtoons dépubliés', async () => {
+    const vue = await afficher()
+    const caseNonPublies = vue.get('input[type="checkbox"]')
+
+    await caseNonPublies.setValue(true)
+    await vue.get('form').trigger('submit')
+    expect(derniersParametres().get('publish')).toBe('false')
+
+    await caseNonPublies.setValue(false)
+    await vue.get('form').trigger('submit')
+    expect(derniersParametres().has('publish')).toBe(false)
+  })
+
+  it('cherche par identifiant', async () => {
+    const vue = await afficher()
+
+    await vue.get('input[placeholder="ID..."]').setValue('12')
+    await vue.get('form').trigger('submit')
+
+    expect(derniersParametres().get('id')).toBe('12')
   })
 
   it('affiche la date et l’heure de la dernière modification, et un tiret sans date', async () => {

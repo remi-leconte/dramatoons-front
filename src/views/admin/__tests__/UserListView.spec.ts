@@ -6,6 +6,7 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import UserListView from '@/views/admin/UserListView.vue'
 import { demandesEnAttente } from '@/__tests__/demandesEnAttente'
+import { cliquerColonne, derniersParametres } from '@/__tests__/listeAdministration'
 
 type AppelApi = (...args: unknown[]) => Promise<unknown>
 
@@ -145,6 +146,101 @@ describe('UserListView (administration des utilisateurs)', () => {
     expect(alerte).toHaveBeenCalledExactlyOnceWith(
       'Trop de demandes en ce moment. Réessayez dans 10 minutes.',
     )
+  })
+})
+
+describe('UserListView (envoi du mot de passe oublié)', () => {
+  async function envoyer() {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        member: [
+          { id: 4, login: 'premier', email: 'premier@dramatoons.test', roles: ['ROLE_USER'] },
+          { id: 5, login: 'lecteur', email: 'lecteur@dramatoons.test', roles: ['ROLE_USER'] },
+        ],
+        totalItems: 2,
+      },
+    })
+    const alerte = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    const vue = mount(UserListView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    await vue.findAll('tbody tr')[1]!.get('button.action-btn').trigger('click')
+    expect(api.post).not.toHaveBeenCalled()
+    await vue.get('.modal-actions .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/users/forgot-password', {
+      email: 'lecteur@dramatoons.test',
+    })
+    expect(vue.find('.modal-overlay').exists()).toBe(false)
+    return alerte
+  }
+
+  it('part pour l’adresse du compte, et le message nomme ce compte', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: {} })
+
+    expect(await envoyer()).toHaveBeenCalledExactlyOnceWith(
+      'Un email de réinitialisation de mot de passe a été envoyé à lecteur.',
+    )
+  })
+
+  it('annonce un échec, sans dire que l’email est parti', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(api.post).mockRejectedValue(new Error('panne'))
+
+    expect(await envoyer()).toHaveBeenCalledExactlyOnceWith(
+      'Une erreur est survenue lors du traitement.',
+    )
+  })
+})
+
+describe('UserListView (recherche et tri)', () => {
+  async function afficher() {
+    vi.mocked(api.get).mockResolvedValue({ data: { member: [], totalItems: 0 } })
+    const vue = mount(UserListView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    return vue
+  }
+  const criteres = () =>
+    [...derniersParametres()].filter(([cle]) => ['id', 'login', 'email', 'roles'].includes(cle))
+  const tri = () => [...derniersParametres()].filter(([cle]) => cle.startsWith('order['))
+
+  it.each([
+    ['identifiant', 'input[placeholder="ID..."]', '12', ['id', '12']],
+    ['email', 'input[placeholder="Email..."]', 'lecteur@', ['email', 'lecteur@']],
+    ['rôle utilisateur', 'select', 'user', ['roles', 'ROLE_USER']],
+    ['rôle modérateur', 'select', 'modo', ['roles', 'ROLE_MODO']],
+    ['rôle administrateur', 'select', 'admin', ['roles', 'ROLE_ADMIN']],
+  ])('cherche par %s', async (_cas, champ, saisie, critere) => {
+    const vue = await afficher()
+    expect(criteres()).toEqual([])
+
+    await vue.get(champ).setValue(saisie)
+    await vue.get('form').trigger('submit')
+
+    expect(criteres()).toEqual([critere])
+  })
+
+  it.each([
+    ['Login', 'login'],
+    ['Email', 'email'],
+    ['Rôle', 'roles'],
+    ['Dernière connexion', 'lastLogin'],
+  ])('un clic sur « %s » trie par %s, un second clic inverse l’ordre', async (libelle, colonne) => {
+    const vue = await afficher()
+
+    await cliquerColonne(vue, libelle)
+    expect(tri()).toEqual([[`order[${colonne}]`, 'asc']])
+
+    await cliquerColonne(vue, libelle)
+    expect(tri()).toEqual([[`order[${colonne}]`, 'desc']])
+  })
+
+  it('un clic sur « ID », déjà trié par ordre croissant, inverse l’ordre', async () => {
+    const vue = await afficher()
+    expect(tri()).toEqual([['order[id]', 'asc']])
+
+    await cliquerColonne(vue, 'ID')
+    expect(tri()).toEqual([['order[id]', 'desc']])
   })
 })
 

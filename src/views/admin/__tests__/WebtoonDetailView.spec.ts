@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import {
+  enableAutoUnmount,
+  flushPromises,
+  mount,
+  RouterLinkStub,
+  type VueWrapper,
+} from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/services/api'
 import { confirmer } from '@/services/confirmation'
+import { useAuthStore } from '@/stores/auth'
 import WebtoonDetailView from '@/views/admin/WebtoonDetailView.vue'
 import WebtoonCoverUploader from '@/components/modal/WebtoonCoverUploader.vue'
 
@@ -36,7 +43,7 @@ vi.mock('vue-router', () => ({
 
 const UPDATED = '2026-11-22T10:00:00+00:00'
 
-function simulerApi(image?: string, suivis: unknown[] = []) {
+function simulerApi(image?: string, suivis: unknown[] = [], publish = true) {
   vi.mocked(api.get).mockImplementation(async (url: unknown) =>
     /^\/webtoons\/\d+$/.test(String(url))
       ? {
@@ -46,7 +53,7 @@ function simulerApi(image?: string, suivis: unknown[] = []) {
             image,
             updated: UPDATED,
             status: 'ongoing',
-            publish: true,
+            publish,
           },
         }
       : String(url).endsWith('/homonymes')
@@ -110,6 +117,61 @@ describe("WebtoonDetailView (fiche d'un webtoon dans l'administration)", () => {
       'Terminé',
       '-',
     ])
+  })
+
+  it.each([
+    ['mène à la fiche de chaque lecteur pour un administrateur', 'ROLE_ADMIN', true],
+    ['donne le nom des lecteurs sans lien à un modérateur', 'ROLE_MODO', false],
+  ])('%s', async (_cas, role, avecLien) => {
+    useAuthStore().setUser({ id: 7, login: 'moi', roles: [role], verified: true })
+    simulerApi(undefined, [
+      { id: 30, state: 'reading', reader: { id: 4, login: 'lecteur' } },
+      { id: 31, state: 'pause', reader: { id: 5, login: 'lectrice' } },
+    ])
+
+    const vue = mount(WebtoonDetailView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+
+    const lignes = vue.findAll('tbody tr')
+    expect(lignes[0]!.text()).toContain('lecteur')
+    expect(lignes[1]!.text()).toContain('lectrice')
+    const liens = vue
+      .findAllComponents(RouterLinkStub)
+      .map((lien) => [lien.text(), lien.props('to')])
+      .filter(([, adresse]) => String(adresse).startsWith('/admin/users'))
+    expect(liens).toEqual(
+      avecLien
+        ? [
+            ['lecteur →', '/admin/users/4'],
+            ['lectrice →', '/admin/users/5'],
+          ]
+        : [],
+    )
+  })
+
+  it.each([
+    ['dépublie un webtoon publié', true],
+    ['publie un webtoon dépublié', false],
+  ])('%s à l’enregistrement', async (_cas, publish) => {
+    vi.stubGlobal('alert', vi.fn<() => void>())
+    simulerApi(undefined, [], publish)
+    const vue = await ouvrir()
+
+    const interrupteur = vue
+      .findAll('.toggle-row')
+      .find((ligne) => ligne.text().startsWith('Publié'))!
+      .get<HTMLInputElement>('input')
+    expect(interrupteur.element.checked).toBe(publish)
+    await interrupteur.setValue(!publish)
+    expect(api.patch).not.toHaveBeenCalled()
+    await vue.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/webtoons/1', {
+      title: { title: 'Solo' },
+      status: 'ongoing',
+      publish: !publish,
+    })
   })
 
   it.each([
